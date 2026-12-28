@@ -67,11 +67,35 @@ Le job `hook_short` enchaîne :
   l'IA, donc sans coût.
 - **Sans IA** (clé refusée, plafond atteint, réseau coupé) : le nom du fichier sert de texte et le
   rush est gardé en entier, ou ses 60 dernières secondes. C'est signalé.
+- **Crédits** : un plan presque valide est réparé par le code au lieu d'être redemandé à l'IA. Les
+  accroches déjà utilisées lui sont transmises pour éviter les répétitions.
 - **Mesures** : environ 25 s par short et 0,03 $ (`docs/BENCHMARK_RENDU.md`).
 - **Limites** : un seul rush par short ; pas de sous-titres dans ce style ; l'IA juge sur des images
   fixes et peut mal situer une action très brève ; émojis composés simplifiés, drapeaux retirés ;
   les zones masquées par les boutons des plateformes n'ont pas été vérifiées sur de vraies
   publications.
+
+## Campagnes à partir d'un brief PDF (Phase 15)
+
+Page **Campagnes** : déposez le PDF d'une marque, relisez la fiche, corrigez et **validez**. Seule une
+fiche validée peut servir, dans la page Rushes, à créer des shorts.
+
+- **Lecture** : le texte est extrait sur le PC (pypdf), puis lu par l'IA en **un seul appel par
+  brief**, environ 0,03 à 0,04 $. Un PDF déjà connu (même empreinte) n'est jamais payé de nouveau.
+- **Confidentialité** : le texte du brief est envoyé à l'API, mais **pas les adresses des liens** ;
+  l'IA ne voit qu'un repère, un libellé et le nom du site. Le code remet l'adresse exacte. Un lien
+  marqué comme réservé est retiré de tous les textes à publier.
+- **Fiabilité** : chaque règle montre sa citation et sa page ; une citation introuvable dans le PDF
+  est signalée. Une information absente reste vide.
+- **Application** : nom exact, mention, première ligne par plateforme, lien YouTube, hashtags et leur
+  ordre sont ajoutés par le code. Le logo est incrusté du début à la fin ; l'écran de fin est
+  affiché en entier, 3 s au moins, et compte dans la durée maximale.
+- **Règles du brief** (onglet du short) : non respecté, à faire par vous, à vérifier en regardant,
+  demandé mais non exécuté (engagement simulé), dépend des résultats, respecté. Le QR code est relu
+  dans la vidéo produite. **Rien ne bloque l'export.**
+- Un short garde une copie de la fiche : la modifier ensuite ne change pas les shorts déjà créés.
+- Sans PDF : « Créer une fiche vide ». Un PDF scanné, sans texte, n'est pas pris en charge.
+- Images de la marque (logo, écran de fin) : à télécharger vous-même puis à déposer dans la fiche.
 
 ## Architecture
 

@@ -16,15 +16,20 @@ from typing import Any
 import numpy as np
 from sqlalchemy import select
 
-from app.models import MusicTrack, Project
+from app.campaigns.brief import Brief
+from app.campaigns.compliance import evaluate
+from app.models import ClipRender, MusicTrack, Project
 from app.render import hook_plan as hp
 from app.render.ffmpeg_render import quality_check
 from app.render.hook_render import (
+    add_logo,
     add_music,
+    draw_end_card,
     draw_hook,
     is_vertical,
     mix_audio,
     opening_luma,
+    read_qr,
     render_hook,
 )
 from app.services import budget
@@ -44,6 +49,8 @@ from app.workers.pipeline.render import (
 from app.workers.pipeline.render_audio import _music_credit
 
 FRAME_WIDTH = 640
+PAYOFF_WIDTH = 480  # second regard : images plus petites, donc moins chères
+MIN_CARD_SECONDS = 3.0  # le temps de sortir son téléphone et de scanner
 COPY_CHUNK = 8 * 1024 * 1024
 
 
@@ -117,6 +124,34 @@ def loud_moments(audio: np.ndarray, sr: int, limit: int = 6) -> list[float]:
     return sorted(picked)
 
 
+def _asset(ctx: StepContext, profile: dict[str, Any], key: str) -> Path | None:
+    relative = (profile.get("campaign") or {}).get(key)
+    path = ctx.settings.resolve_data_path(relative) if relative else None
+    return path if path and path.is_file() else None
+
+
+def _card_seconds(ctx: StepContext, profile: dict[str, Any]) -> float:
+    if _asset(ctx, profile, "end_card_path") is None:
+        return 0.0
+    return max(float(profile["campaign"]["brief"]["end_card_seconds"]), MIN_CARD_SECONDS)
+
+
+def _used_hooks(ctx: StepContext, render_id: str, limit: int = 12) -> list[str]:
+    """Dernières accroches de ce style, pour ne pas publier plusieurs fois la même."""
+    with ctx.session_factory() as s:
+        plans = s.scalars(
+            select(ClipRender.plan_json)
+            .where(
+                ClipRender.id != render_id,
+                ClipRender.plan_json.is_not(None),
+                ClipRender.profile_snapshot_json.contains('"style": "hook"'),
+            )
+            .order_by(ClipRender.created_at.desc())
+            .limit(limit * 2)
+        )
+        return list(dict.fromkeys(json.loads(p)["hook_text"] for p in plans if p))[:limit]
+
+
 def planning_hook(ctx: StepContext) -> dict[str, Any]:
     with ctx.session_factory() as s:
         r = _render(ctx, s)
@@ -130,7 +165,11 @@ def planning_hook(ctx: StepContext) -> dict[str, Any]:
         render_id = r.id
         project = s.get(Project, ctx.project_id)
         game = project.game if project else None
-    max_seconds = float(profile.get("max_seconds", hp.MAX_SECONDS))
+    card_seconds = _card_seconds(ctx, profile)
+    max_seconds = max(
+        float(profile.get("max_seconds", hp.MAX_SECONDS)) - card_seconds, hp.MIN_SECONDS
+    )
+    campaign = (profile.get("campaign") or {}).get("brief")
     custom = (profile.get("hook_text") or "").strip()
 
     plan: hp.HookPlan | None = None
@@ -158,7 +197,13 @@ def planning_hook(ctx: StepContext) -> dict[str, Any]:
                     profile.get("music_style", ""),
                 ),
                 content=hp.user_content(
-                    file_name=file_name, game=game, rush=rush, frames=frames, peaks=peaks
+                    file_name=file_name,
+                    game=game,
+                    rush=rush,
+                    frames=frames,
+                    peaks=peaks,
+                    campaign=campaign,
+                    used_hooks=_used_hooks(ctx, render_id),
                 ),
                 schema=hp.HookPlanLLM,
                 budget_check=_budget(ctx),
@@ -189,7 +234,7 @@ def planning_hook(ctx: StepContext) -> dict[str, Any]:
         r = _render(ctx, s)
         r.plan_json = plan.model_dump_json()
         r.plan_engine = engine
-        r.start_seconds, r.end_seconds = 0.0, round(plan.duration, 3)
+        r.start_seconds, r.end_seconds = 0.0, round(plan.duration + card_seconds, 3)
         s.commit()
     return {"engine": engine, "hook": plan.hook_text, "segments": len(plan.segments)}
 
@@ -210,7 +255,7 @@ def _refine_payoff(
     if not plan.payoff_event:
         return
     ctx.report_progress(0.85, "Recherche de l'instant exact de la chute…")
-    frames = _frames(ctx, path, hp.payoff_times(plan.payoff_t, rush), folder)
+    frames = _frames(ctx, path, hp.payoff_times(plan.payoff_t, rush), folder, PAYOFF_WIDTH)
     content: list[dict[str, Any]] = [{"type": "text", "text": f"Event: {plan.payoff_event}"}]
     for i, (_, image) in enumerate(frames, start=1):
         content.append({"type": "text", "text": f"Frame {i}:"})
@@ -227,22 +272,20 @@ def _refine_payoff(
     except (budget.BudgetExceeded, StepError):
         return
     index = result.parsed.first_frame if result.status == "ok" and result.parsed else 0
-    if 1 < index <= len(frames) and frames[index - 1][0] >= plan.segments[-1].start:
-        plan.payoff_t = frames[index - 1][0]
+    if 1 < index <= len(frames):
+        exact = frames[index - 1][0]
+        if any(s.start <= exact <= s.end for s in plan.segments):
+            plan.payoff_t = exact
 
 
 def _frames(
-    ctx: StepContext, path: Path, times: list[float], folder: Path
+    ctx: StepContext, path: Path, times: list[float], folder: Path, width: int = FRAME_WIDTH
 ) -> list[tuple[float, Path]]:
     jobs = [(t, folder / f"{i:02d}.jpg") for i, t in enumerate(times)]
     ctx.report_progress(0.1, f"Extraction de {len(jobs)} images…")
     # Trois extractions à la fois : assez pour gagner du temps sans saturer le processeur.
     with ThreadPoolExecutor(max_workers=3) as pool:
-        list(
-            pool.map(
-                lambda j: ctx.adapters.media.extract_frame(path, j[0], j[1], FRAME_WIDTH), jobs
-            )
-        )
+        list(pool.map(lambda j: ctx.adapters.media.extract_frame(path, j[0], j[1], width), jobs))
     ctx.check_cancel()
     return jobs
 
@@ -261,6 +304,13 @@ def rendering_hook(ctx: StepContext) -> dict[str, Any]:
         has_audio, render_id = bool(source.has_audio), r.id
     workdir = _workdir(ctx, render_id)
     text = draw_hook(plan.hook_text, workdir / "hook.png", vertical=is_vertical(width, height))
+    vertical = is_vertical(width, height)
+    logo, card = _asset(ctx, profile, "logo_path"), _asset(ctx, profile, "end_card_path")
+    card_seconds = _card_seconds(ctx, profile)
+    if logo:
+        add_logo(workdir / "hook.png", logo, vertical=vertical)
+    if card:
+        draw_end_card(card, workdir / "card.png", vertical=vertical)
     audio = mix_audio(path, plan.segments, workdir, has_audio=has_audio)
     music = _add_music(ctx, profile, plan, workdir, render_id, float(audio["gain_db"] or 0))
     gain_db = float((music["mix"] if music["mix"] else audio)["gain_db"] or 0)
@@ -276,6 +326,7 @@ def rendering_hook(ctx: StepContext) -> dict[str, Any]:
         x264_preset=ctx.settings.render_x264_preset,
         on_progress=ctx.report_progress,
         check_cancel=ctx.check_cancel,
+        card_seconds=card_seconds,
     )
     with ctx.session_factory() as s:
         r = _render(ctx, s)
@@ -340,7 +391,7 @@ def _add_music(
         result["mix"] = add_music(
             workdir,
             path,
-            duration=plan.duration,
+            duration=plan.duration + _card_seconds(ctx, profile),
             payoff=hp.output_time(plan.segments, plan.payoff_t),
             game_gain_db=game_gain_db,
             game_under_db=float(profile.get("game_under_db", 9.0)),
@@ -398,18 +449,45 @@ def publishing_hook(ctx: StepContext) -> dict[str, Any]:
     with ctx.session_factory() as s:
         r = _render(ctx, s)
         plan = hp.HookPlan.model_validate_json(r.plan_json or "{}")
+        profile = json.loads(r.profile_snapshot_json)
         credits = json.loads(r.credits_json) if r.credits_json else []
         pub = hp.build_publication(
             plan,
-            json.loads(r.profile_snapshot_json),
+            profile,
             generated=r.plan_engine == "llm",
             credits=[c["text"] for c in credits],
         )
+        pub["compliance"] = _compliance(ctx, r, pub)
         if plan.music and not credits:
             pub["music_suggestion"] = {**plan.music, "note": PLATFORM_MUSIC_NOTE}
         r.publication_json = json.dumps(pub, ensure_ascii=False)
         s.commit()
     return {"youtube_title": pub["youtube"]["title"]}
+
+
+def _compliance(ctx: StepContext, r: Any, pub: dict[str, Any]) -> dict[str, Any] | None:
+    """Contrôle du short produit face à la fiche de campagne (None sans campagne)."""
+    profile = json.loads(r.profile_snapshot_json)
+    campaign = profile.get("campaign")
+    if not campaign:
+        return None
+    seconds = _card_seconds(ctx, profile)
+    qr: bool | None = None
+    card = _asset(ctx, profile, "end_card_path")
+    expected = read_qr(card) if card else None
+    if expected:
+        video = ctx.settings.resolve_data_path(r.output_path or "")
+        qr = read_qr(video, r.end_seconds - seconds / 2) == expected
+    items = evaluate(
+        Brief.model_validate(campaign["brief"]),
+        pub,
+        language=r.audience_language or "",
+        logo=_asset(ctx, profile, "logo_path") is not None,
+        end_card_seconds=seconds,
+        qr=qr,
+        private_urls=campaign["private_urls"],
+    )
+    return {"campaign": campaign["name"], "items": items}
 
 
 HOOK_STEPS = {

@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import type { Compliance } from "./ComplianceView";
+
 export interface MusicSuggestion {
   mood: string;
   genre: string;
@@ -14,6 +16,7 @@ export interface Publication {
   tiktok: { caption: string };
   instagram?: { caption: string };
   disclosure?: string;
+  compliance?: Compliance | null;
   youtube: { title: string; description: string };
   context: string;
   question: string;

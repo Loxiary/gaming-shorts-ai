@@ -53,6 +53,11 @@ FEATURES = [
         available=True,
         note="IA Claude, ou nom du fichier comme texte sans IA",
     ),
+    FeatureStatusOut(
+        name="Campagnes à partir de briefs PDF",
+        available=True,
+        note="Lecture par l'IA (un appel par brief), fiche à valider",
+    ),
     FeatureStatusOut(name="Profils de montage", available=True, note="Disponible"),
     FeatureStatusOut(
         name="Suivi des coûts API et plafond mensuel", available=True, note="Disponible"

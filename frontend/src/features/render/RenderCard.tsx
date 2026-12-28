@@ -8,6 +8,7 @@ import { formatBytes, formatDate, formatTimecode } from "../../services/format";
 import { useJob } from "../../services/queries";
 import { RenderAudioView } from "../audio/RenderAudioView";
 import { HookTextForm } from "../rushes/HookTextForm";
+import { ComplianceView } from "./ComplianceView";
 import { MusicBanner, PublicationView } from "./PublicationView";
 import {
   type Render,
@@ -37,7 +38,7 @@ export function RenderCard({ render: r }: { render: Render }) {
   const [confirming, setConfirming] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState<"plan" | "qc" | "risk" | "audio" | "pub">(
+  const [tab, setTab] = useState<"plan" | "qc" | "risk" | "audio" | "pub" | "rules">(
     r.style === "hook" ? "pub" : "risk",
   );
   const currentStep = job.data?.steps.find((s) => s.status === "running");
@@ -116,6 +117,7 @@ export function RenderCard({ render: r }: { render: Render }) {
             {(
               [
                 ["pub", "Publication"],
+                ...(r.publication?.compliance ? ([["rules", "Règles du brief"]] as const) : []),
                 ["risk", "Rapport de risques"],
                 ["audio", "Audio et facecam"],
                 ["qc", "Contrôle qualité"],
@@ -211,6 +213,9 @@ export function RenderCard({ render: r }: { render: Render }) {
           ) : (
             <p className="muted">Textes de publication non disponibles pour ce rendu.</p>
           ))}
+        {tab === "rules" && r.publication?.compliance && (
+          <ComplianceView compliance={r.publication.compliance} />
+        )}
         {tab === "audio" && (
           <RenderAudioView
             audio={r.audio_report}

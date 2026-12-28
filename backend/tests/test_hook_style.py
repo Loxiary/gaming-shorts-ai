@@ -74,8 +74,7 @@ def test_numbers_are_compared_at_the_same_scale() -> None:
     [
         ([(0, 5), (4, 9)], 8, "chevauchement"),
         ([(0, 0.3), (1, 9)], 8, "trop court"),
-        ([(0, 4), (5, 9)], 2, "chute"),
-        ([(0, 3)], 1, "minimum"),
+        ([(5, 9)], 2, "chute"),
         ([(0, 10)], 9.8, "trop près de la fin"),
         ([(20, 28)], 21, "hors du rush"),
         ([], 1, "passages attendus"),
@@ -89,12 +88,24 @@ def test_incoherent_segments_are_rejected(segments, payoff, message) -> None:  #
 
 def test_payoff_stays_on_screen_and_framing_is_bounded() -> None:
     items = [{"start": 0, "end": 8.1, "speed": 9, "focus_x": 0.9}]
-    with pytest.raises(ValueError, match="minimum"):  # vitesse ramenée à 2 : 4 s seulement
-        _check(_llm_plan(segments=items, payoff_t=8.0))
+    # Trop court à vitesse 2 : la vitesse normale est rétablie, sans nouvel appel à l'IA.
+    assert _check(_llm_plan(segments=items, payoff_t=8.0)).segments[0].speed == 1
     items[0]["speed"] = 1
     seg = _check(_llm_plan(segments=items, payoff_t=8.0)).segments[0]
     assert seg.end == 9.5  # chute + 1,5 s
     assert seg.focus_x == 0.6
+
+
+def test_nearly_right_plans_are_repaired_without_paying_again() -> None:
+    def plan(*bounds: tuple[float, float], payoff: float) -> hp.HookPlan:
+        items = [{"start": a, "end": b, "speed": 1, "focus_x": 0.5} for a, b in bounds]
+        return _check(_llm_plan(segments=items, payoff_t=payoff))
+
+    assert plan((1, 7.9), payoff=5).segments[0].end == 8.0  # 6,9 s : fin prolongée
+    late = plan((6, 10), payoff=8).segments[0]
+    assert (late.start, late.end) == (3.0, 10)  # rush épuisé : début avancé
+    assert plan((0, 4), (5, 9), payoff=2).payoff_t == 2  # l'action continue après la chute
+    assert plan((0, 4), (5, 9), payoff=4.5).payoff_t == 5  # instant coupé au montage
 
 
 def test_short_rush_is_never_stretched() -> None:
@@ -297,6 +308,20 @@ def test_silent_vertical_short_rush_with_ai_down(
     assert "Clé API refusée" in warnings and "sans son" in warnings
     duration = next(c for c in r["qc"]["checks"] if c["key"] == "duration")
     assert not duration["ok"] and duration["level"] == "warning"  # 3 s : signalé, pas bloqué
+
+
+@requires_ffmpeg
+def test_previous_hooks_are_given_to_avoid_repeating_them(
+    client: TestClient, migrated: Settings, session_factory: sessionmaker[Session], folder: Path
+) -> None:
+    editor = _HookEditor(_llm_plan())
+    worker = _worker(migrated, session_factory, editor)
+    for _ in range(2):
+        _create(client, folder, ["Hatches/Candy King.mp4"])
+        first = json.dumps(editor.content, ensure_ascii=False)
+        worker.run_once()
+    assert "already used" not in first  # contenu du premier appel
+    assert "- Name a rarer pull 😭" in json.dumps(editor.content, ensure_ascii=False)
 
 
 def test_folder_and_files_are_validated(client: TestClient, tmp_path: Path) -> None:

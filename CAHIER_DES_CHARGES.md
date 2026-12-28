@@ -274,7 +274,7 @@ précédée d'une sauvegarde.
 |---|---|---|
 | **13 — Rendu et vitesse** (rendu validé le 28/12/2026) | Import de fichiers locaux, durée libre, nouveaux réglages par défaut, refonte des textes, du cadrage, du rythme et du son, accélération, aperçu rapide | L'utilisateur juge professionnels des rendus réels de Dragon Egg Escape et les temps sont mesurés avant/après |
 | **14 — Multi-rushes** | Montage de plusieurs rushes en un seul short, en une version | Un lot de rushes donne un short cohérent |
-| **15 — Campagnes** | Lecture du PDF, fiche validée, logo, écran de fin, liste de contrôle | Les 3 briefs vidéo sont correctement extraits et contrôlés |
+| **15 — Campagnes** (réalisée le 28/12/2026, avant la phase 14, au choix de l'utilisateur) | Lecture du PDF, fiche validée, logo, écran de fin, liste de contrôle | Les 3 briefs vidéo sont correctement extraits et contrôlés |
 | **16 — Publication et comptes** | Textes par plateforme, fiches de comptes, rappels | Un paquet conforme est prêt pour les 3 plateformes |
 | **17 — Résultats** | Saisie des performances et comparaison | Les recommandations s'appuient sur les résultats de l'utilisateur |
 
