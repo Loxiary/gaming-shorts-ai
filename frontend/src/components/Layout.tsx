@@ -4,7 +4,8 @@ import { useHealth } from "../services/queries";
 
 const NAV = [
   { to: "/", label: "Tableau de bord", end: true },
-  { to: "/importer", label: "Importer", end: false },
+  { to: "/rushes", label: "Rushes", end: false },
+  { to: "/importer", label: "Importer (YouTube)", end: false },
   { to: "/projets", label: "Bibliothèque", end: false },
   { to: "/file", label: "File d'attente", end: false },
   { to: "/exports", label: "Exports", end: false },
@@ -65,9 +66,9 @@ export function Layout() {
       <div className="main">
         <header className="topbar">
           <div className="phase-banner" role="note">
-            <strong>Phase 8.</strong> Import, transcription, détection, montage vertical
-            (transitions, effets), audio, facecam, file avec pause, stockage et sauvegardes. Rien
-            n'est publié automatiquement : l'export reste votre décision.
+            <strong>Phase 13.</strong> Shorts « accroche simple » à partir de vos rushes, ou
+            extraits de vidéos YouTube. Rien n'est publié automatiquement : l'export reste votre
+            décision.
           </div>
           <div className="status-pills" aria-live="polite">
             <BackendStatus />

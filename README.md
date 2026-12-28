@@ -1,6 +1,16 @@
 # Gaming Shorts AI
 
-Application locale (Windows 11) destinée à transformer des vidéos longues de gameplay en shorts verticaux.
+Application locale (Windows 11) qui crée des vidéos verticales pour TikTok, YouTube Shorts et
+Instagram Reels.
+
+> **Nouvelle direction (28/12/2026).** L'outil, conçu au départ pour des vidéos GTA 6, évolue vers la
+> création de vidéos pour des **campagnes de marques rémunérées aux vues** (« Content Rewards »),
+> tous thèmes confondus. Priorité en cours, **phase 13 : un rendu professionnel et une création plus
+> rapide**, testés sur les vidéos de la campagne Dragon Egg Escape.
+>
+> Depuis la version 0.13.0, deux parcours coexistent : le nouveau, **« accroche simple »** à partir
+> de rushes locaux (section suivante), et l'ancien, inchangé, pour les vidéos YouTube (61 à 90 s,
+> versions anglaise et française, facecam panda). Feuille de route : `CAHIER_DES_CHARGES.md`.
 
 > **État actuel : Phase 12 — engagement.** L'application importe des vidéos YouTube, les
 > transcrit en local, détecte et note les meilleurs extraits (61–90 s), puis **monte des shorts
@@ -16,9 +26,52 @@ Application locale (Windows 11) destinée à transformer des vidéos longues de 
 > choisis par l'IA, des effets ponctuels (flash, tremblement) avec bruitages synthétisés.
 > Recette des 17 critères d'acceptation : `docs/RECETTE_V1.md`.
 
-Documents de référence (racine du dépôt) : `CAHIER_DES_CHARGES.md`, `ARCHITECTURE_TECHNIQUE.md`,
-`CLAUDE_INSTRUCTIONS.md`, `PROMPT_INITIAL_CLAUDE_CODE.txt`. Audit machine : `docs/ENVIRONNEMENT.md`.
-Mesures de transcription : `docs/BENCHMARK_ASR.md`.
+### Documents de référence
+
+| Document | Contenu |
+|---|---|
+| `CAHIER_DES_CHARGES.md` | Le besoin, les décisions prises et la feuille de route (phases 13 à 17) |
+| `ARCHITECTURE_TECHNIQUE.md` | L'état du code, ce qui doit changer et les pistes à mesurer |
+| `CLAUDE_INSTRUCTIONS.md` | Les règles de développement |
+| `PROMPT_INITIAL_CLAUDE_CODE.txt` | Le prompt de reprise de la phase 13 |
+| `docs/ENVIRONNEMENT.md`, `docs/BENCHMARK_ASR.md` | Audit de la machine, mesures de transcription |
+| `docs/RECETTE_V1.md` | Recette de la V1 ; ses numéros de section renvoient au cahier des charges 1.0 (commit `c7afd73`) |
+
+`references_files/` contient les briefs des marques, avec des liens réservés aux participants : ce
+dossier est exclu de Git (`.gitignore`), avec le gameplay et les enregistrements qu'il contient.
+
+## Shorts à partir de rushes : « accroche simple » (Phase 13)
+
+Page **Rushes** : indiquez un dossier, cochez jusqu'à 20 vidéos, remplissez les règles de la campagne
+(jeu, mention obligatoire, appel à l'action, hashtags), puis « Créer ». Les réglages sont mémorisés
+par le navigateur. Le dossier est lu avec ses sous-dossiers ; les originaux ne sont jamais modifiés.
+
+Le job `hook_short` enchaîne :
+
+| Étape | Rôle |
+|---|---|
+| `importing_rush` | Copie le rush dans `GSA_DATA_DIR\sources` et l'analyse. Rush muet, vertical ou très court accepté |
+| `planning_hook` | L'IA voit 8 à 20 images, le nom du fichier et les moments les plus sonores. Elle écrit l'accroche (60 caractères au plus) et choisit 1 à 5 passages, de 7 à 60 s au total. Le code refuse tout **nombre absent des images et du nom du fichier**, garde la chute à l'écran et évite une première image sombre. Un second appel, sur des images espacées de 0,12 s, trouve l'instant exact de la chute pour y caler la musique |
+| `rendering` | Texte fixe avec émojis en couleur, gameplay en 1080×1350, barre de progression facultative. Carte graphique, sinon processeur. Son à -14 LUFS par un gain fixe, micro-fondus aux coupes |
+| `quality_check`, `building_risk_report` | Comme les autres shorts ; une durée hors limites avertit sans bloquer |
+| `preparing_publication` | Textes rangés par plateforme dans l'onglet Publication : TikTok, YouTube Shorts, Instagram. Mention et appel à l'action sont ajoutés par le code |
+
+- **Musique** : un morceau de la page Musique (licence renseignée et confirmée), choisi ou tiré au
+  sort. L'extrait est calé pour démarrer fort et placer son « drop » sur la chute ; la musique mène,
+  le son du jeu reste 9 dB dessous (réglable) et remonte un peu à la révélation. Le crédit est
+  ajouté aux légendes. Sans morceau autorisé, le short est monté sans musique et l'outil conseille
+  quoi chercher dans la bibliothèque de la plateforme.
+  Attention : « libre de droits » ne veut pas dire « sans réclamation ». Un morceau enregistré dans
+  Content ID (mention visible sur sa page Pixabay) peut déclencher une réclamation sur YouTube.
+- **Changer le texte ou la musique** : « Refaire le short ». Le montage est repris sans rappeler
+  l'IA, donc sans coût.
+- **Sans IA** (clé refusée, plafond atteint, réseau coupé) : le nom du fichier sert de texte et le
+  rush est gardé en entier, ou ses 60 dernières secondes. C'est signalé.
+- **Mesures** : environ 25 s par short et 0,03 $ (`docs/BENCHMARK_RENDU.md`).
+- **Limites** : un seul rush par short ; pas de sous-titres dans ce style ; l'IA juge sur des images
+  fixes et peut mal situer une action très brève ; émojis composés simplifiés, drapeaux retirés ;
+  les zones masquées par les boutons des plateformes n'ont pas été vérifiées sur de vraies
+  publications.
 
 ## Architecture
 
@@ -223,7 +276,7 @@ Réglages décidés avec l'utilisateur le 11/11/2026 :
 
 ### Facecam « réaction » (Phase 9)
 
-Une même vidéo (par défaut `GSA_DATA_DIRacecamacerig_cam.mp4`, réglable avec
+Une même vidéo (par défaut `GSA_DATA_DIR\facecam\facerig_cam.mp4`, réglable avec
 `GSA_REACT_VIDEO`) est incrustée dans chaque short pour attirer l'œil : **ronde, contour jaune,
 en haut à droite sous le titre**, le centre du cercle sur le bord supérieur du gameplay (elle
 en recouvre la moitié), sous les textes (non affectée par le flash ni le
@@ -450,6 +503,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1 -Open
 powershell -ExecutionPolicy Bypass -File scripts\stop.ps1
 ```
 
+Le plus simple : double-cliquer sur `start.cmd` ou `stop.cmd` à la racine. La fenêtre reste ouverte
+pour lire le résultat.
+
 `start.ps1` applique les migrations, lance l'API, le worker et le frontend en arrière-plan
 (PID dans `.run\pids.json`, sorties console dans `.run\*.log`), attend qu'ils répondent puis
 affiche l'URL : **http://127.0.0.1:5173/**.
@@ -552,7 +608,7 @@ FFmpeg et ffprobe sont réels (vidéos et musiques synthétiques générées pen
   (originalité fixée à 5) et clairement signalées comme telles.
 - Le coût affiché est calculé à partir des jetons facturés et des tarifs configurés : à
   rapprocher de la facture Anthropic, qui fait foi.
-- Sources : YouTube uniquement (une vidéo par lien, pas de playlist).
+- Sources : rushes locaux, ou YouTube (une vidéo par lien, pas de playlist).
 - Transcription mesurée sur une vraie vidéo de 10 min (33× temps réel, GPU libre) ; la précision
   sur des parties avec voix superposées, cris ou musique forte reste à évaluer.
 - Le téléchargement privilégie le H.264 (`avc1`) : la build FFmpeg « essentials » ne décode

@@ -48,6 +48,11 @@ FEATURES = [
         available=True,
         note="IA Claude (clé API requise) ou estimation par signaux",
     ),
+    FeatureStatusOut(
+        name="Rushes locaux et shorts « accroche simple » (7–60 s)",
+        available=True,
+        note="IA Claude, ou nom du fichier comme texte sans IA",
+    ),
     FeatureStatusOut(name="Profils de montage", available=True, note="Disponible"),
     FeatureStatusOut(
         name="Suivi des coûts API et plafond mensuel", available=True, note="Disponible"

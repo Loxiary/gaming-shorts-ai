@@ -47,6 +47,7 @@ opencv-python-headless==5.0.0.93
 opentelemetry-api==1.45.2
 packaging==26.3
 pathvalidate==3.3.1
+pillow==13.0.0
 piper-tts==1.8.0
 pluggy==1.7.0
 protobuf==7.36.2

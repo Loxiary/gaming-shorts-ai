@@ -17,6 +17,7 @@ from app.api import (
     routes_music,
     routes_projects,
     routes_render,
+    routes_rushes,
     routes_system,
 )
 from app.core.config import APP_NAME, APP_VERSION, Settings, get_settings
@@ -84,6 +85,7 @@ def create_app(settings: Settings | None = None, *, configure_logs: bool = True)
     app.include_router(routes_jobs.router)
     app.include_router(routes_analysis.router)
     app.include_router(routes_render.router)
+    app.include_router(routes_rushes.router)
     app.include_router(routes_music.router)
     app.include_router(routes_admin.router)
     return app

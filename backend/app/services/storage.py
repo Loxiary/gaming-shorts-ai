@@ -211,7 +211,8 @@ def _source_items(session: Session, settings: Settings, now: datetime) -> list[I
     busy = _busy_projects(session)
     activity = _last_activity(session)
     items: list[Item] = []
-    for src in session.scalars(select(SourceMedia)):
+    # Un rush local ne se retélécharge pas : il n'est jamais proposé au nettoyage.
+    for src in session.scalars(select(SourceMedia).where(SourceMedia.source_type != "local")):
         pid = src.project_id
         if pid in busy or not _older(activity.get(pid), days, now):
             continue

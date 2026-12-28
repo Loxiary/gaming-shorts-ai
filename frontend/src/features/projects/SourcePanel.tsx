@@ -12,6 +12,7 @@ function formatUploadDate(value: string | null): string {
 
 export function SourcePanel({ projectId, source }: { projectId: string; source: Source }) {
   const update = useUpdateSource(projectId);
+  const isRush = source.source_type === "local";
   const [note, setNote] = useState(source.rights_note ?? "");
 
   return (
@@ -21,31 +22,16 @@ export function SourcePanel({ projectId, source }: { projectId: string; source: 
         <div>
           <dt>Vidéo</dt>
           <dd>
-            <a href={source.url} target="_blank" rel="noreferrer noopener">
-              {source.title ?? source.url}
-            </a>
-          </dd>
-        </div>
-        <div>
-          <dt>Créateur</dt>
-          <dd>
-            {source.channel_url ? (
-              <a href={source.channel_url} target="_blank" rel="noreferrer noopener">
-                {source.uploader ?? source.channel_url}
-              </a>
+            {isRush ? (
+              `${source.title ?? "Rush"} (fichier local)`
             ) : (
-              (source.uploader ?? "—")
+              <a href={source.url} target="_blank" rel="noreferrer noopener">
+                {source.title ?? source.url}
+              </a>
             )}
           </dd>
         </div>
-        <div>
-          <dt>Publiée le</dt>
-          <dd>{formatUploadDate(source.upload_date)}</dd>
-        </div>
-        <div>
-          <dt>Licence indiquée par YouTube</dt>
-          <dd>{source.platform_license ?? "—"}</dd>
-        </div>
+        {!isRush && <YouTubeDetails source={source} />}
         <div>
           <dt>Durée</dt>
           <dd>{formatTimecode(source.duration_seconds)}</dd>
@@ -61,7 +47,7 @@ export function SourcePanel({ projectId, source }: { projectId: string; source: 
                 {source.media_size_bytes ? formatBytes(source.media_size_bytes) : "—"}
               </>
             ) : (
-              <RedownloadSource projectId={projectId} />
+              <MissingFile projectId={projectId} isRush={isRush} />
             )}
           </dd>
         </div>
@@ -119,6 +105,38 @@ function RedownloadSource({ projectId }: { projectId: string }) {
         {createJob.isSuccess ? "Import ajouté à la file" : "Retélécharger la vidéo"}
       </button>
       {createJob.isError && <span className="job-error"> {errorMessage(createJob.error)}</span>}
+    </>
+  );
+}
+
+function MissingFile({ projectId, isRush }: { projectId: string; isRush: boolean }) {
+  if (isRush) return <span className="muted">copie en attente ou absente</span>;
+  return <RedownloadSource projectId={projectId} />;
+}
+
+function YouTubeDetails({ source }: { source: Source }) {
+  return (
+    <>
+      <div>
+        <dt>Créateur</dt>
+        <dd>
+          {source.channel_url ? (
+            <a href={source.channel_url} target="_blank" rel="noreferrer noopener">
+              {source.uploader ?? source.channel_url}
+            </a>
+          ) : (
+            (source.uploader ?? "—")
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt>Publiée le</dt>
+        <dd>{formatUploadDate(source.upload_date)}</dd>
+      </div>
+      <div>
+        <dt>Licence indiquée par YouTube</dt>
+        <dd>{source.platform_license ?? "—"}</dd>
+      </div>
     </>
   );
 }

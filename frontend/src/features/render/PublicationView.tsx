@@ -12,6 +12,8 @@ export interface MusicSuggestion {
 export interface Publication {
   generated_by_ai: boolean;
   tiktok: { caption: string };
+  instagram?: { caption: string };
+  disclosure?: string;
   youtube: { title: string; description: string };
   context: string;
   question: string;
@@ -75,7 +77,43 @@ function CopyField({
   );
 }
 
+type Platform = "tiktok" | "youtube" | "instagram";
+
+const PLATFORMS: { id: Platform; label: string; disclosure: string }[] = [
+  {
+    id: "tiktok",
+    label: "TikTok",
+    disclosure: "Publication rémunérée : activez « Contenu de marque » avant de publier.",
+  },
+  {
+    id: "youtube",
+    label: "YouTube Shorts",
+    disclosure: "Publication rémunérée : cochez la déclaration de promotion payée.",
+  },
+  {
+    id: "instagram",
+    label: "Instagram",
+    disclosure: "Publication rémunérée : ajoutez le label de partenariat rémunéré.",
+  },
+];
+
+function PlatformTexts({ pub, platform }: { pub: Publication; platform: Platform }) {
+  if (platform === "youtube")
+    return (
+      <>
+        <CopyField label="Titre" value={pub.youtube.title} />
+        <CopyField label="Description" value={pub.youtube.description} multiline />
+      </>
+    );
+  // Shorts créés avant l'ajout d'Instagram : la légende TikTok convient aussi.
+  const texts = platform === "instagram" ? (pub.instagram ?? pub.tiktok) : pub.tiktok;
+  return <CopyField label="Légende" value={texts.caption} multiline />;
+}
+
+/** Textes à copier, rangés par plateforme : un seul groupe visible à la fois. */
 export function PublicationView({ pub }: { pub: Publication }) {
+  const [platform, setPlatform] = useState<Platform>("tiktok");
+  const current = PLATFORMS.find((p) => p.id === platform)!;
   return (
     <div className="publication">
       {!pub.generated_by_ai && (
@@ -83,16 +121,34 @@ export function PublicationView({ pub }: { pub: Publication }) {
           Textes minimaux construits sans IA : relisez-les avant de publier.
         </p>
       )}
-      <CopyField label="TikTok — légende" value={pub.tiktok.caption} multiline />
-      <CopyField label="YouTube Shorts — titre" value={pub.youtube.title} />
-      <CopyField label="YouTube Shorts — description" value={pub.youtube.description} multiline />
-      {pub.pinned_comment && (
-        <CopyField label="Commentaire à épingler" value={pub.pinned_comment} />
+      <div className="platform-tabs" role="tablist" aria-label="Plateforme">
+        {PLATFORMS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            role="tab"
+            aria-selected={platform === p.id}
+            className={platform === p.id ? "platform-tab active" : "platform-tab"}
+            onClick={() => setPlatform(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <section key={platform} className="platform-panel" role="tabpanel" aria-label={current.label}>
+        <PlatformTexts pub={pub} platform={platform} />
+        {pub.pinned_comment && (
+          <CopyField label="Commentaire à épingler" value={pub.pinned_comment} />
+        )}
+        {pub.disclosure && <p className="alert alert-warn">{current.disclosure}</p>}
+      </section>
+      {(pub.credits.length > 0 || pub.censored_words > 0) && (
+        <p className="hint">
+          {pub.credits.length > 0 &&
+            `Crédits déjà inclus dans les textes (${pub.credits.length}) : ne les retirez pas. `}
+          {pub.censored_words > 0 && `${pub.censored_words} mot(s) grossier(s) masqué(s).`}
+        </p>
       )}
-      <p className="hint">
-        Crédits ajoutés automatiquement ({pub.credits.length}) : obligatoires pour la voix CC BY et
-        la source. {pub.censored_words > 0 && `${pub.censored_words} mot(s) grossier(s) masqué(s).`}
-      </p>
     </div>
   );
 }

@@ -19,6 +19,9 @@ data/
 *.flac
 *.opus
 
+# --- Éléments fournis par les marques : briefs (liens privés), gameplay, enregistrements ---
+references_files/
+
 # --- Modèles IA ---
 *.safetensors
 *.gguf

@@ -124,7 +124,7 @@ def build_risk_report(
     ]
 
     recommendations: list[str] = []
-    if not own:
+    if not own and not source.get("local"):  # rush fourni : la campagne fixe les mentions
         recommendations.append(
             f"Créditez la source : « {source.get('title') or 'vidéo d’origine'} » de "
             f"{source.get('uploader') or 'créateur inconnu'} ({source.get('url')})."

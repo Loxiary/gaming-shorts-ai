@@ -7,6 +7,7 @@ import { errorMessage } from "../../services/api";
 import { formatBytes, formatDate, formatTimecode } from "../../services/format";
 import { useJob } from "../../services/queries";
 import { RenderAudioView } from "../audio/RenderAudioView";
+import { HookTextForm } from "../rushes/HookTextForm";
 import { MusicBanner, PublicationView } from "./PublicationView";
 import {
   type Render,
@@ -36,7 +37,9 @@ export function RenderCard({ render: r }: { render: Render }) {
   const [confirming, setConfirming] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [tab, setTab] = useState<"plan" | "qc" | "risk" | "audio" | "pub">("risk");
+  const [tab, setTab] = useState<"plan" | "qc" | "risk" | "audio" | "pub">(
+    r.style === "hook" ? "pub" : "risk",
+  );
   const currentStep = job.data?.steps.find((s) => s.status === "running");
 
   return (
@@ -103,6 +106,9 @@ export function RenderCard({ render: r }: { render: Render }) {
           </>
         )}
         {r.job_error && <p className="job-error">{r.job_error}</p>}
+        {r.style === "hook" && r.plan && !running && (
+          <HookTextForm renderId={r.id} text={r.plan.hook_text} />
+        )}
         {r.publication?.music_suggestion && <MusicBanner music={r.publication.music_suggestion} />}
 
         {(r.plan || r.qc || r.risk_report) && (

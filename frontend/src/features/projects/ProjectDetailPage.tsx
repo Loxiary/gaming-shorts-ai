@@ -67,6 +67,7 @@ export function ProjectDetailPage() {
   }
 
   const p = project.data;
+  const isRush = p.source?.source_type === "local";
 
   return (
     <section>
@@ -139,7 +140,7 @@ export function ProjectDetailPage() {
 
       {p.source && <SourcePanel key={p.source.id} projectId={p.id} source={p.source} />}
 
-      {p.source && (
+      {p.source && !isRush && (
         <AnalysisPanel
           projectId={p.id}
           ready={Boolean(p.transcript && p.source.media_available)}
@@ -158,7 +159,8 @@ export function ProjectDetailPage() {
           videoRef={videoRef}
         />
       ) : (
-        p.source && (
+        p.source &&
+        !isRush && (
           <div className="card">
             <h2>Transcription source</h2>
             <p className="muted">
