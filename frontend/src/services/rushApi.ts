@@ -30,6 +30,7 @@ export interface RushOptions {
   music_style: string;
   game_under_db: number;
   rights_status: RightsStatus;
+  campaign_id: string | null;
 }
 
 export interface RushResult {

@@ -150,12 +150,14 @@ Entités envisagées, créées seulement à la phase qui en a besoin :
 | Entité | Rôle | Phase |
 |---|---|---|
 | `render_clips` | Plans d'un montage multi-rushes | 14 |
-| `campaigns` | Fiche, langue, limites, statut de validation | 15 |
-| `campaign_rules` | Règle, type, gravité, citation, page, mode de contrôle | 15 |
-| `campaign_assets` | Logo, écran de fin, rushes | 15 |
+| `campaigns` (en place) | Fiche complète en JSON (règles, citations, contrôles), liens, images, statut | 15 |
 | `accounts` | Nom, plateforme, thème, langue ; aucun secret | 16 |
 | `publications` | Lien, date, statut, gain | 17 |
 | `publication_metrics` | Relevés de vues, rétention, engagement | 17 |
+
+> En place depuis la version 0.14.0 : `app/campaigns/` (lecture et conformité),
+> `services/campaigns.py`, migration 0015. Une seule table suffit : les règles sont toujours lues et
+> modifiées avec leur fiche.
 
 ### Extraction du brief
 1. Lire localement le texte et les liens du PDF.

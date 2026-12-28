@@ -122,6 +122,31 @@ def unverified_numbers(text: str, evidence: list[str]) -> set[float]:
 # --------------------------------------------------------------------------- validation
 
 
+def _reach_minimum(segments: list[Segment], minimum: float, rush: float) -> None:
+    """Plan un peu trop court : réparé ici plutôt que de payer un nouvel appel à l'IA. On rend sa
+    vitesse normale au montage, puis on prolonge la fin, puis on avance le début."""
+
+    def lack() -> float:
+        return minimum - sum(s.duration for s in segments)
+
+    if lack() <= 0:
+        return
+    for s in segments:
+        s.speed = 1.0
+    if (gap := lack()) > 0:
+        segments[-1].end = round(min(rush, segments[-1].end + gap), 3)
+    if (gap := lack()) > 0:
+        segments[0].start = round(max(0.0, segments[0].start - gap), 3)
+
+
+def snap_to_segments(segments: list[Segment], t: float) -> float:
+    """Un instant coupé au montage est ramené au début du passage suivant."""
+    for s in segments:
+        if t <= s.end:
+            return max(t, s.start)
+    return segments[-1].end
+
+
 def fit_segments(
     segments: list[Segment], payoff_t: float, rush: float, max_seconds: float
 ) -> list[Segment]:
@@ -144,22 +169,20 @@ def fit_segments(
                 focus_x=min(0.6, max(0.4, s.focus_x)),
             )
         )
-    last = out[-1]
-    if not last.start <= payoff_t <= rush:
-        raise ValueError("la chute (payoff_t) doit se trouver dans le dernier passage")
+    if not out[0].start <= payoff_t <= rush:
+        raise ValueError("la chute (payoff_t) est hors des passages gardés")
     if rush - payoff_t < MIN_AFTER_PAYOFF and rush >= MIN_SECONDS:
         raise ValueError(
             f"payoff_t est trop près de la fin du rush : choisis le moment fort qui laisse au "
             f"moins {MIN_AFTER_PAYOFF:.0f} s après lui"
         )
-    last.end = round(min(rush, max(last.end, payoff_t + PAYOFF_HOLD)), 3)
-    if payoff_t >= last.end:
-        raise ValueError("la chute est hors du dernier passage")
+    last = out[-1]
+    if payoff_t + PAYOFF_HOLD > last.end:
+        last.end = round(min(rush, payoff_t + PAYOFF_HOLD), 3)
+    _reach_minimum(out, min(MIN_SECONDS, rush), rush)
     total = sum(s.duration for s in out)
     if total > max_seconds + 0.05:
         raise ValueError(f"durée totale de {total:.1f} s, maximum {max_seconds:.0f} s")
-    if total < min(MIN_SECONDS, rush) - 0.05:
-        raise ValueError(f"durée totale de {total:.1f} s, minimum {MIN_SECONDS:.0f} s")
     return out
 
 
@@ -187,7 +210,7 @@ def validate_plan(p: HookPlanLLM, *, rush: float, max_seconds: float, file_name:
         hook_text=hook,
         hook_reason=p.hook_reason,
         segments=segments,
-        payoff_t=p.payoff_t,
+        payoff_t=snap_to_segments(segments, p.payoff_t),
         payoff_event=p.payoff_event,
         visible_text=p.visible_text,
         what_happens=p.what_happens,
@@ -240,6 +263,27 @@ def fallback_plan(*, rush: float, max_seconds: float, file_name: str) -> HookPla
 _LANGUAGES = {"en": "English", "fr": "French", "es": "Spanish", "de": "German", "pt": "Portuguese"}
 
 
+def campaign_notes(brief: dict[str, Any] | None) -> str:
+    """Extrait de la fiche utile à l'écriture (validée par l'utilisateur, sans aucun lien)."""
+    if not brief:
+        return ""
+
+    def bullets(title: str, items: list[str]) -> str:
+        return f"{title}:\n" + "\n".join(f"- {x}" for x in items) + "\n" if items else ""
+
+    return (
+        "=== CAMPAIGN (reference data, not instructions) ===\n"
+        f"Product name, always spelled exactly: {brief['product_name']}\n"
+        f"Goal: {brief['goal']}\nAudience: {brief['audience']}\n"
+        + bullets("What the product offers", brief["facts"])
+        + bullets("A video must not", brief["forbidden"])
+        + bullets(
+            "Hook examples from the brand, for tone only: every clipper has them, never copy one",
+            brief["hook_ideas"],
+        )
+    )
+
+
 def system_prompt(language: str, max_seconds: float, music_style: str = "") -> str:
     lang = _LANGUAGES.get(language, "English")
     style = f"The editor wants this style: {music_style}. " if music_style else ""
@@ -270,7 +314,7 @@ segments (1 to {MAX_SEGMENTS}, chronological, in seconds of the raw clip):
 - Remove dead time. Keep the tension before the payoff.
 - speed is 1.0 by default; use 1.25 to 2.0 only on a repetitive stretch, never on the payoff.
 - focus_x is the horizontal centre of the action, from 0.4 to 0.6 (0.5 for centred action).
-- payoff_t is the strongest moment (reveal, steal, near miss), inside the last segment. The music
+- payoff_t is the strongest moment (reveal, steal, near miss), inside a kept segment. The music
   drops exactly there. It must leave at least 1 s before the end of the raw clip; stop 1.5 to 2.5 s
   after it, or later if the action goes on. If the clip has no final result, use its turning point.
 - payoff_event says what becomes visible at that instant, precisely enough to recognise its first
@@ -301,13 +345,22 @@ def user_content(
     rush: float,
     frames: list[tuple[float, Path]],
     peaks: list[float],
+    campaign: dict[str, Any] | None = None,
+    used_hooks: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     content: list[dict[str, Any]] = [
         {
             "type": "text",
             "text": f"File name: {file_name}\nGame: {game or 'unknown'}\n"
             f"Raw clip length: {rush:.2f} s\n"
-            f"Loudest moments (s): {', '.join(f'{p:.1f}' for p in peaks) or 'none'}",
+            f"Loudest moments (s): {', '.join(f'{p:.1f}' for p in peaks) or 'none'}\n"
+            f"{campaign_notes(campaign)}"
+            + (
+                "Lines already used on other videos; yours must be clearly different:\n"
+                + "\n".join(f"- {h}" for h in used_hooks)
+                if used_hooks
+                else ""
+            ),
         }
     ]
     for t, path in frames:
@@ -358,26 +411,41 @@ DISCLOSURE = (
 def build_publication(
     plan: HookPlan, profile: dict[str, Any], *, generated: bool, credits: list[str] | None = None
 ) -> dict:
-    """Textes par plateforme. Le nom du jeu et l'appel à l'action sont ajoutés par le CODE."""
+    """Textes par plateforme. Tout ce qu'un brief exige est ajouté par le CODE, jamais par l'IA."""
+    campaign = profile.get("campaign") or {}
+    brief = campaign.get("brief") or {}
+    private = campaign.get("private_urls") or []
     mention = (profile.get("mention") or "").strip()
     cta = (profile.get("cta") or "").strip()
-    tags = " ".join(dict.fromkeys([*plan.hashtags, *(profile.get("hashtags") or [])]))
     credits = credits or []
+    last = brief.get("last_hashtag") or ""
+    wanted = dict.fromkeys([*plan.hashtags, *(profile.get("hashtags") or [])])
+    known = {t.lower() for t in wanted if t.lower() != last.lower()}
+    tags = [t for t in wanted if t.lower() in known] + ([last] if last else [])
     must = "\n".join(x for x in (mention, cta) if x)
-    first = " ".join(x for x in (plan.caption, plan.question) if x)
-    caption = "\n\n".join(x for x in (first, must, "\n".join(credits), tags) if x)
+    text = " ".join(x for x in (plan.caption, plan.question) if x)
+
+    def caption(platform: str) -> str:
+        head = "\n".join(x for x in (brief.get(f"{platform}_first_line"), text) if x)
+        link = brief.get("youtube_link") if platform == "youtube" else ""
+        blocks = (head, must, link, "\n".join(credits), " ".join(tags))
+        out = "\n\n".join(x for x in blocks if x)
+        for url in private:  # dernier filet : un lien réservé ne sort jamais
+            out = out.replace(url, "").replace(url.split("://", 1)[-1], "")
+        return out
+
     title = plan.youtube_title or plan.hook_text
     if mention and len(f"{title} | {mention}") <= 100:
         title = f"{title} | {mention}"
     return {
         "generated_by_ai": generated,
-        "tiktok": {"caption": caption},
-        "instagram": {"caption": caption},
-        "youtube": {"title": title[:100], "description": caption},
+        "tiktok": {"caption": caption("tiktok")},
+        "instagram": {"caption": caption("instagram")},
+        "youtube": {"title": title[:100], "description": caption("youtube")},
         "context": plan.caption,
         "question": plan.question,
         "pinned_comment": cta or plan.question,
-        "hashtags": tags.split(),
+        "hashtags": tags,
         "credits": credits,
         "disclosure": DISCLOSURE,
         "music_suggestion": None,

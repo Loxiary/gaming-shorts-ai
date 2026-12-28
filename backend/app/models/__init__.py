@@ -11,6 +11,7 @@ from app.models.analysis import (
     SceneSegment,
 )
 from app.models.base import Base
+from app.models.campaign import Campaign
 from app.models.entities import (
     ACTIVE_JOB_STATUSES,
     TERMINAL_JOB_STATUSES,
@@ -34,6 +35,7 @@ __all__ = [
     "MIN_CLIP_SECONDS",
     "ApiUsage",
     "AppSetting",
+    "Campaign",
     "ClipAnalysis",
     "ClipCandidate",
     "ClipRender",

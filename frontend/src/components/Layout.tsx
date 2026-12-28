@@ -4,6 +4,7 @@ import { useHealth } from "../services/queries";
 
 const NAV = [
   { to: "/", label: "Tableau de bord", end: true },
+  { to: "/campagnes", label: "Campagnes", end: false },
   { to: "/rushes", label: "Rushes", end: false },
   { to: "/importer", label: "Importer (YouTube)", end: false },
   { to: "/projets", label: "Bibliothèque", end: false },
@@ -66,8 +67,8 @@ export function Layout() {
       <div className="main">
         <header className="topbar">
           <div className="phase-banner" role="note">
-            <strong>Phase 13.</strong> Shorts « accroche simple » à partir de vos rushes, ou
-            extraits de vidéos YouTube. Rien n'est publié automatiquement : l'export reste votre
+            <strong>Phase 15.</strong> Campagnes tirées des briefs, shorts à partir de vos rushes,
+            ou extraits de vidéos YouTube. Rien n'est publié automatiquement : l'export reste votre
             décision.
           </div>
           <div className="status-pills" aria-live="polite">

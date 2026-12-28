@@ -131,6 +131,59 @@ def draw_hook(text: str, dst: Path, *, vertical: bool) -> dict[str, int]:
     }
 
 
+# --------------------------------------------------------------------------- éléments de marque
+
+LOGO_BOX = (260, 120)  # taille maximale
+LOGO_LEFT = 40
+CARD_TOP = 160  # l'écran de fin commence sous le logo, qui reste visible
+
+
+def add_logo(overlay: Path, logo: Path, *, vertical: bool) -> None:
+    """Ajoute le logo au calque du texte : visible du début à la fin, écran de fin compris, en haut
+    à gauche du gameplay (loin des boutons des plateformes et des textes centrés du jeu)."""
+    from PIL import Image, ImageOps
+
+    with Image.open(overlay) as base, Image.open(logo) as raw:
+        image = base.convert("RGBA")
+        mark = ImageOps.contain(raw.convert("RGBA"), LOGO_BOX)
+        top = (FULL_TEXT_BOTTOM if vertical else BOX_TOP) + 20
+        image.alpha_composite(mark, (LOGO_LEFT, top))
+        image.save(overlay)
+
+
+def draw_end_card(card: Path, dst: Path, *, vertical: bool) -> None:
+    """Écran de fin entier (jamais rogné, QR code compris), aux dimensions de l'image montée."""
+    from PIL import Image, ImageOps
+
+    out_w, out_h = (OUT_W, OUT_H) if vertical else (BOX_W, BOX_H)
+    top = FULL_TEXT_BOTTOM + CARD_TOP if vertical else CARD_TOP
+    bottom = BOX_TOP + BOX_H if vertical else out_h
+    canvas = Image.new("RGB", (out_w, out_h), "black")
+    with Image.open(card) as raw:
+        image = ImageOps.contain(raw.convert("RGBA"), (out_w - 40, bottom - top - 20))
+    position = ((out_w - image.width) // 2, top + (bottom - top - image.height) // 2)
+    canvas.paste(image, position, image)
+    canvas.save(dst)
+
+
+def read_qr(path: Path, at: float | None = None) -> str | None:
+    """Contenu du QR code d'une image, ou d'une vidéo à l'instant ``at``."""
+    import cv2
+    import numpy as np
+
+    if at is None:
+        image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+    else:
+        video = cv2.VideoCapture(str(path))
+        video.set(cv2.CAP_PROP_POS_MSEC, at * 1000)
+        ok, image = video.read()
+        video.release()
+        image = image if ok else None
+    if image is None:
+        return None
+    return cv2.QRCodeDetector().detectAndDecode(image)[0] or None
+
+
 # --------------------------------------------------------------------------- ouverture
 
 
@@ -260,13 +313,20 @@ def crop_box(src_w: int, src_h: int, out_w: int, out_h: int, focus_x: float) -> 
 
 
 def filter_graph(
-    segments: list[Segment], *, src_w: int, src_h: int, fps: float, gain_db: float, progress: bool
+    segments: list[Segment],
+    *,
+    src_w: int,
+    src_h: int,
+    fps: float,
+    gain_db: float,
+    progress: bool,
+    card_seconds: float = 0,
 ) -> str:
-    """Entrées : un passage par segment, puis le PNG du texte, puis le son."""
+    """Entrées : un passage par segment, le PNG du texte, le son, puis l'écran de fin éventuel."""
     n = len(segments)
     vertical = is_vertical(src_w, src_h)
     out_w, out_h = (OUT_W, OUT_H) if vertical else (BOX_W, BOX_H)
-    total = sum(s.duration for s in segments)
+    total = sum(s.duration for s in segments) + card_seconds
     parts = []
     for i, s in enumerate(segments):
         w, h, x, y = crop_box(src_w, src_h, out_w, out_h, s.focus_x)
@@ -276,7 +336,11 @@ def filter_graph(
         )
     joined = "".join(f"[v{i}]" for i in range(n))
     pad = "" if vertical else f",pad={OUT_W}:{OUT_H}:0:{BOX_TOP}:black"
-    parts.append(f"{joined}concat=n={n}:v=1:a=0{pad}[base]")
+    if card_seconds > 0:
+        parts.append(f"[{n + 2}:v]fps={fps:g},format=yuv420p,setsar=1[card]")
+        joined += "[card]"
+    clips = n + (card_seconds > 0)
+    parts.append(f"{joined}concat=n={clips}:v=1:a=0{pad}[base]")
     last = "text" if progress else "v"
     end = "" if progress else ",format=yuv420p"
     parts.append(f"[base][{n}:v]overlay=0:0{end}[{last}]")
@@ -288,7 +352,7 @@ def filter_graph(
         )
     parts.append(
         f"[{n + 1}:a]volume={gain_db:g}dB,alimiter=limit={TRUE_PEAK_LIMIT}:level=disabled,"
-        f"afade=t=out:st={max(total - 0.12, 0):.3f}:d=0.12[a]"
+        f"apad=whole_dur={total:.3f},afade=t=out:st={max(total - 0.12, 0):.3f}:d=0.12[a]"
     )
     return ";".join(parts)
 
@@ -306,17 +370,25 @@ def render_hook(
     x264_preset: str,
     on_progress: ProgressCallback,
     check_cancel: CancelCheck,
+    card_seconds: float = 0,
 ) -> tuple[Path, str]:
     """Retourne le fichier et l'encodeur utilisé : carte graphique, sinon processeur."""
     fps = min(src_fps or 30.0, 60.0)
-    total = sum(s.duration for s in segments)
+    total = sum(s.duration for s in segments) + card_seconds
     inputs: list[str] = []
     for s in segments:
         inputs += ["-ss", f"{s.start:.3f}", "-t", f"{s.end - s.start:.3f}", "-an"]
         inputs += ["-i", str(source)]
     graph = filter_graph(
-        segments, src_w=src_w, src_h=src_h, fps=fps, gain_db=gain_db, progress=progress
+        segments,
+        src_w=src_w,
+        src_h=src_h,
+        fps=fps,
+        gain_db=gain_db,
+        progress=progress,
+        card_seconds=card_seconds,
     )
+    card = ["-loop", "1", "-framerate", f"{fps:g}", "-t", f"{card_seconds:.3f}", "-i", "card.png"]
     encoders = {
         "h264_nvenc": ["-preset", "p5", "-rc", "vbr", "-cq", "24", "-b:v", "0", "-spatial-aq", "1"],
         "libx264": ["-preset", x264_preset, "-crf", "20"],
@@ -325,7 +397,8 @@ def render_hook(
     error: StepError | None = None
     for encoder, options in encoders.items():
         cmd = [_tool("ffmpeg"), "-hide_banner", "-nostdin", "-y", *inputs]
-        cmd += ["-i", "hook.png", "-i", "hook_audio.wav", "-filter_complex", graph]
+        cmd += ["-i", "hook.png", "-i", "hook_audio.wav", *(card if card_seconds > 0 else [])]
+        cmd += ["-filter_complex", graph]
         cmd += ["-map", "[v]", "-map", "[a]", "-c:v", encoder, *options, "-profile:v", "high"]
         cmd += ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-t", f"{total:.3f}"]
         cmd += ["-movflags", "+faststart", "-progress", "pipe:1", "-nostats"]

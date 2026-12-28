@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError, ConflictError, NotFoundError
 from app.models import ClipRender, MusicTrack, Project, SourceMedia
 from app.schemas.rushes import RushCreate, RushFile, RushFolder, RushResult
+from app.services import campaigns as campaign_svc
 from app.services.queue import enqueue_job
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,19 @@ def scan(session: Session, raw: str) -> RushFolder:
 
 def create_shorts(session: Session, data: RushCreate) -> list[RushResult]:
     root = _folder(data.folder)
+    campaign = campaign_svc.for_short(session, data.campaign_id) if data.campaign_id else None
+    if campaign:
+        brief = campaign["brief"]
+        data = data.model_copy(
+            update={
+                "game": brief["product_name"] or data.game,
+                "cta": brief["cta"],
+                "mention": brief["mention"],
+                "hashtags": brief["hashtags"],
+                "language": brief["language"],
+                "max_seconds": min(data.max_seconds, brief["max_seconds"]),
+            }
+        )
     check_music(session, data.music)
     results: list[RushResult] = []
     for raw in dict.fromkeys(data.files):
@@ -100,7 +114,7 @@ def create_shorts(session: Session, data: RushCreate) -> list[RushResult]:
             continue
         try:
             project = _project_for(session, path, data)
-            render = _enqueue(session, project.id, data)
+            render = _enqueue(session, project.id, data, campaign)
         except ConflictError as exc:
             session.rollback()
             results.append(RushResult(path=raw, status="rejected", message=exc.message))
@@ -150,7 +164,9 @@ def _project_for(session: Session, path: Path, data: RushCreate) -> Project:
     return project
 
 
-def _enqueue(session: Session, project_id: str, data: RushCreate) -> ClipRender:
+def _enqueue(
+    session: Session, project_id: str, data: RushCreate, campaign: dict | None
+) -> ClipRender:
     profile = {
         "name": "Accroche simple",
         "style": STYLE,
@@ -161,6 +177,7 @@ def _enqueue(session: Session, project_id: str, data: RushCreate) -> ClipRender:
         "max_seconds": data.max_seconds,
         "progress_bar": data.progress_bar,
         "music": data.music,
+        "campaign": campaign,  # copie : un changement ultérieur de la fiche ne la modifie pas
         "music_style": data.music_style.strip(),
         "game_under_db": data.game_under_db,
     }

@@ -17,7 +17,7 @@ describe("Rushes locaux", () => {
     const calls = mockFetch((c) => {
       if (c.url === "/api/rushes/scan")
         return { body: { folder: "C:\\R", files: FILES, truncated: false } };
-      if (c.url === "/api/music") return { body: [] };
+      if (c.url === "/api/music" || c.url === "/api/campaigns") return { body: [] };
       if (c.url === "/api/rushes/shorts")
         return {
           body: [

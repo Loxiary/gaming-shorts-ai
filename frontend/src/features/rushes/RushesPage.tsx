@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 
+import { CampaignSelect } from "./CampaignSelect";
 import { MusicSelect } from "./MusicSelect";
 import { errorMessage } from "../../services/api";
 import { formatBytes, RIGHTS_LABELS } from "../../services/format";
@@ -37,6 +38,7 @@ const DEFAULTS: Saved = {
   music_style: "phonk / funk, Spanish vocals",
   game_under_db: 9,
   rights_status: "unknown",
+  campaign_id: null,
 };
 
 /** Derniers réglages utilisés, propres à ce navigateur (simple confort). */
@@ -169,45 +171,53 @@ export function RushesPage() {
             ))}
           </div>
 
-          <h2>2. Règles de la campagne</h2>
-          <label>
-            Jeu ou produit
-            <input
-              value={form.game}
-              maxLength={120}
-              onChange={(e) => set("game", e.target.value)}
-              placeholder="Ex. Dragon Egg Escape"
-            />
-          </label>
-          <label>
-            Mention obligatoire dans la légende
-            <input
-              value={form.mention}
-              maxLength={150}
-              onChange={(e) => set("mention", e.target.value)}
-              placeholder="Ex. Game name: Dragon Egg Escape"
-            />
-          </label>
-          <label>
-            Appel à l'action
-            <input
-              value={form.cta}
-              maxLength={150}
-              onChange={(e) => set("cta", e.target.value)}
-              placeholder="Ex. Play Dragon Egg Escape on Roblox!"
-            />
-            <span className="hint">
-              Ces deux textes sont publics : n'y mettez pas de lien réservé aux participants.
-            </span>
-          </label>
-          <label>
-            Hashtags à ajouter à la fin
-            <input
-              value={form.hashtags}
-              onChange={(e) => set("hashtags", e.target.value)}
-              placeholder="Ex. #roblox #ad"
-            />
-          </label>
+          <h2>2. Campagne</h2>
+          <CampaignSelect
+            value={form.campaign_id}
+            onChange={(campaign) => set("campaign_id", campaign)}
+          />
+          {!form.campaign_id && (
+            <>
+              <label>
+                Jeu ou produit
+                <input
+                  value={form.game}
+                  maxLength={120}
+                  onChange={(e) => set("game", e.target.value)}
+                  placeholder="Ex. Dragon Egg Escape"
+                />
+              </label>
+              <label>
+                Mention obligatoire dans la légende
+                <input
+                  value={form.mention}
+                  maxLength={150}
+                  onChange={(e) => set("mention", e.target.value)}
+                  placeholder="Ex. Game name: Dragon Egg Escape"
+                />
+              </label>
+              <label>
+                Appel à l'action
+                <input
+                  value={form.cta}
+                  maxLength={150}
+                  onChange={(e) => set("cta", e.target.value)}
+                  placeholder="Ex. Play Dragon Egg Escape on Roblox!"
+                />
+                <span className="hint">
+                  Ces deux textes sont publics : n'y mettez pas de lien réservé aux participants.
+                </span>
+              </label>
+              <label>
+                Hashtags à ajouter à la fin
+                <input
+                  value={form.hashtags}
+                  onChange={(e) => set("hashtags", e.target.value)}
+                  placeholder="Ex. #roblox #ad"
+                />
+              </label>
+            </>
+          )}
           <label>
             Droits sur ces vidéos (déclaration informative)
             <select
@@ -223,16 +233,18 @@ export function RushesPage() {
           </label>
 
           <h2>3. Vidéo</h2>
-          <label>
-            Langue
-            <select value={form.language} onChange={(e) => set("language", e.target.value)}>
-              {Object.entries(LANGUAGES).map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!form.campaign_id && (
+            <label>
+              Langue
+              <select value={form.language} onChange={(e) => set("language", e.target.value)}>
+                {Object.entries(LANGUAGES).map(([code, label]) => (
+                  <option key={code} value={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             Durée maximale (7 à 60 s)
             <input

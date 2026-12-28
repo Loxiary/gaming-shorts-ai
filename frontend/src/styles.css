@@ -1457,3 +1457,50 @@ details.tools[open] > summary {
   gap: 0.75rem;
   padding-top: 0.75rem;
 }
+
+/* --- Phase 15 : campagnes */
+.drop-zone {
+  border-style: dashed;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.drop-zone.over {
+  border-color: #7c5cff;
+}
+
+.drop-zone label {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.campaign-list,
+.rule-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rule-list li {
+  border-left: 3px solid var(--border);
+  padding-left: 0.75rem;
+}
+
+.asset-field img {
+  max-width: 220px;
+  max-height: 160px;
+  margin-top: 0.5rem;
+  background: #888;
+}
+
+.url {
+  overflow-wrap: anywhere;
+}
+
+.compliance {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.compliance li + li {
+  margin-top: 0.4rem;
+}
