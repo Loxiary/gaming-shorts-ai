@@ -29,6 +29,7 @@ class RenderOut(BaseModel):
     end_seconds: float
     duration_seconds: float
     profile_name: str
+    style: str | None = None  # « hook » : accroche simple
     plan: dict[str, Any] | None
     plan_engine: str | None
     subtitles: list[dict[str, Any]]

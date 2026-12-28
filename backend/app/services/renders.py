@@ -260,6 +260,7 @@ def render_to_out(session: Session, settings: Settings, r: ClipRender) -> Render
         end_seconds=r.end_seconds,
         duration_seconds=round(r.end_seconds - r.start_seconds, 2),
         profile_name=profile.get("name", "?"),
+        style=profile.get("style"),
         plan=_loads(r.plan_json, None),
         plan_engine=r.plan_engine,
         subtitles=_loads(r.subtitles_json, []),

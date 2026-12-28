@@ -113,7 +113,7 @@ def _sentence(words: list[tuple[float, float, str]]) -> ed.Sentence:
     return ed.Sentence(words[0][0], words[-1][1], " ".join(w for _, _, w in words), list(words))
 
 
-def _recorder(ctx: StepContext, purpose: str):  # type: ignore[no-untyped-def]
+def _recorder(ctx: StepContext, purpose: str, images: int = 0):  # type: ignore[no-untyped-def]
     def record(result: LLMResult[Any]) -> None:
         u = result.usage
         cost = budget.cost_usd(
@@ -135,7 +135,7 @@ def _recorder(ctx: StepContext, purpose: str):  # type: ignore[no-untyped-def]
                     output_tokens=u.output_tokens,
                     cache_read_tokens=u.cache_read_tokens,
                     cache_write_tokens=u.cache_write_tokens,
-                    images=0,
+                    images=images,
                     cost_usd=round(cost, 6),
                     status=result.status,
                     request_id=result.request_id,
@@ -703,6 +703,7 @@ def building_risk_report(ctx: StepContext) -> dict[str, Any]:
                 "title": source.title,
                 "uploader": source.uploader,
                 "url": source.url,
+                "local": source.source_type == "local",
                 "platform_license": source.platform_license,
                 "rights_status": source.rights_status,
                 "rights_note": source.rights_note,

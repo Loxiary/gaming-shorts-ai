@@ -1,294 +1,309 @@
 # Gaming Shorts AI — Cahier des charges fonctionnel
 
-**Version :** 1.0 — 10 novembre 2026  
-**Statut :** périmètre initial validé, détails techniques à confirmer par prototype.
+**Version :** 2.0 — 28 décembre 2026
+**Statut :** nouvelle direction validée avec l'utilisateur. Remplace la version 1.0 du 10 novembre 2026
+(consultable dans Git, commit `c7afd73`).
+
+Repères utilisés dans ce document :
+- **[Décidé]** : choix explicite de l'utilisateur.
+- **[Proposé]** : valeur ou solution suggérée, à confirmer par la mesure ou par l'utilisateur.
+- **[Existant]** : déjà présent dans l'application (version 0.12.0).
 
 ## 1. Objectif
 
-Développer une application locale sous Windows 11 qui transforme des vidéos longues de gameplay en plusieurs vidéos verticales prêtes à être vérifiées puis publiées manuellement sur TikTok et YouTube Shorts.
+Produire rapidement, sur un PC Windows local, des vidéos verticales de qualité professionnelle pour
+**TikTok, YouTube Shorts et Instagram Reels**, destinées à des **campagnes de marques rémunérées aux
+vues** (« Content Rewards », par exemple BloxClips ou ClipLaunch). [Décidé]
 
-Le cas d'usage initial vise des vidéos de gameplay, principalement GTA 6, provenant de liens YouTube. L'architecture doit rester extensible à d'autres jeux et sources légalement accessibles.
+L'outil n'est plus conçu autour de GTA 6. Il s'adapte au thème, au public et aux règles de chaque
+campagne. GTA 6 reste disponible comme un univers parmi d'autres. [Décidé]
 
-L'application doit automatiser autant que possible le téléchargement autorisé, l'analyse, la sélection éditoriale, le montage, le mixage audio, les contrôles qualité et l'export.
+### Vocabulaire
 
-## 2. Principes non négociables
+| Terme | Sens |
+|---|---|
+| Content Rewards | Campagnes où une marque paie selon les vues (CPM), avec un brief à respecter. **C'est la cible.** |
+| Creator Rewards | Programme de monétisation propre à TikTok. **Hors périmètre.** Sa contrainte de durée de plus d'une minute ne s'applique donc plus. |
+| Brief | Document de la marque : objectif, règles, motifs de refus, éléments fournis. |
+| Rush | Vidéo brute à monter. |
+| Accroche | Ce qui retient le spectateur dans les 1 à 2 premières secondes. |
+| Chute | Le résultat promis par l'accroche. |
+| CTA | Appel à l'action (jouer, essayer, chercher le nom du jeu…). |
 
-1. **L'utilisateur garde toujours la décision finale.** L'IA formule des recommandations et avertissements, mais ne bloque jamais volontairement l'export en raison d'un score de risque, d'un droit incertain ou d'une recommandation éditoriale.
-2. Une confirmation humaine explicite est demandée avant chaque export final. L'utilisateur peut confirmer l'export malgré les avertissements.
-3. Les résultats IA sont des estimations, pas des garanties de viralité, de conformité juridique ou d'éligibilité à la monétisation.
-4. Les traitements locaux sont privilégiés. Les API payantes sont utilisées uniquement lorsque cela apporte une valeur claire et avec contrôle des coûts.
-5. Les tâches doivent être traçables, reprenables après interruption et testables indépendamment.
-6. Les transcriptions originales restent fidèles. Une traduction ou adaptation est stockée séparément et ne remplace jamais la transcription source.
+## 2. Priorité actuelle
 
-## 3. Utilisateur et environnement
+**D'abord la qualité du rendu et la vitesse de création**, en travaillant sur les vidéos fournies par
+la campagne Dragon Egg Escape. [Décidé]
 
-- Système : Windows 11.
-- CPU : AMD Ryzen 5 3600.
-- RAM : 16 Go DDR4.
-- GPU déclaré : NVIDIA RTX 3060 Ti, mémoire indiquée par l'utilisateur comme 6 Go — **à vérifier** avec `nvidia-smi` avant de choisir les modèles.
-- Stockage de travail : SSD avec environ 500 Go libres.
-- Budget API cible : 30 à 50 € par mois, avec plafond configurable.
-- Interface : application web locale préférée ; CLI acceptable pour diagnostic et administration.
-- Langue de l'interface : français au départ, anglais acceptable si nécessaire.
+La gestion complète des campagnes vient ensuite. Le développement ne doit pas s'éparpiller avant que
+le rendu soit jugé professionnel par l'utilisateur.
 
-## 4. Sources et importation
+## 3. Principes non négociables
 
-### V1
-- Importer un ou plusieurs liens YouTube.
-- Ajouter les tâches à une file d'attente.
-- Afficher statut, progression, étapes, erreurs et durée.
-- Mettre en pause/annuler si techniquement sûr.
-- Relancer une tâche échouée à partir de la dernière étape valide.
-- Conserver les métadonnées de source et l'URL d'origine.
-- Utiliser `yt-dlp` uniquement dans le respect des lois, des droits applicables et des conditions de la plateforme. Ne pas contourner DRM, restrictions d'accès ou protections techniques.
+1. **L'utilisateur garde la décision finale.** Une confirmation explicite précède chaque export.
+2. **Corriger puis avertir.** L'outil corrige ce qu'il peut, affiche les écarts au brief et laisse
+   exporter malgré tout. Seul un fichier techniquement invalide est refusé. [Décidé]
+3. **Aucune promesse de viralité**, de paiement ou d'acceptation par une marque.
+4. **Aucun contenu trompeur** : pas de fausse révélation, de fonctionnalité, de probabilité, de code
+   ou de récompense inventés. L'accroche doit être tenue par la vidéo.
+5. **Aucun engagement simulé** : ni vues ou interactions achetées, ni question posée par un second
+   compte. Si un brief le demande, l'outil le signale sans l'exécuter. [Décidé]
+6. **Transparence commerciale** : rappeler la mention publicitaire exigée par le brief, la loi ou la
+   plateforme (`#ad`, option « contenu de marque »).
+7. **Traitement local par défaut**, API payantes sous plafond.
+8. **Transcription source fidèle** ; toute traduction est stockée à part.
+9. Tâches traçables, reprenables et testables.
 
-### Hors périmètre initial
-- Intégrations natives TikTok/Instagram/Twitch.
-- Publication automatique.
-- Téléchargement de sources protégées ou contournement d'accès.
+## 4. Utilisateur et environnement
 
-## 5. Résultat vidéo attendu
+- Un seul utilisateur, qui publie sur ses propres comptes. Pas de multi-utilisateur, d'hébergement ni
+  de facturation. [Décidé]
+- Windows 11, Ryzen 5 3600, 16 Go de RAM, RTX 3060 Ti **8 Go de VRAM** (vérifié), données sur `D:`.
+- Budget IA : **40 $ par mois**, plafond modifiable. [Décidé]
+- Interface en français. Langue des vidéos indépendante de celle de l'interface.
+- Le nom « Gaming Shorts AI » est conservé. [Décidé]
 
-- Format vertical 9:16.
-- Résolution cible : 1080 × 1920.
-- Conteneur MP4.
-- Codec vidéo cible : H.264.
-- Audio AAC.
-- Durée impérative : **minimum 61 secondes et maximum 180 secondes**.
-- Chaque export doit être contrôlé techniquement avant d'être proposé à la validation.
-- Le nombre de clips est déterminé par l'analyse IA et le seuil de sélection configurable.
-- Si aucun extrait pertinent ne respecte la durée minimale, le logiciel doit l'indiquer clairement et ne pas fabriquer artificiellement un clip incohérent.
+## 5. Sources
 
-## 6. Analyse du contenu
+| Source | État |
+|---|---|
+| Rushes fournis par une campagne, importés comme fichiers locaux | À construire, prioritaire [Décidé] |
+| Vidéo YouTube par lien | [Existant], conservé [Décidé] |
 
-L'analyse doit combiner, autant que possible :
-- transcription et horodatage des paroles ;
-- analyse audio (cris, rires, réactions, événements sonores) ;
-- analyse visuelle de séquences, pas seulement d'images isolées ;
-- détection de changements de scènes ;
-- compréhension du contexte et des événements de gameplay ;
-- identification de moments surprenants, drôles, impressionnants, tendus ou narrativement autonomes.
+- Importer plusieurs fichiers à la fois, par glisser-déposer ou depuis un dossier local.
+- Accepter les rushes horizontaux, carrés ou déjà verticaux, avec ou sans piste audio.
+- L'utilisateur télécharge lui-même les dossiers partagés (Google Drive…) ; pas de connexion à ces
+  services dans l'immédiat. [Proposé]
+- Conserver la provenance et le statut des droits de chaque rush.
+- Signaler une source YouTube quand le brief interdit de réutiliser les vidéos d'autres créateurs.
+- Ne jamais contourner DRM, restriction d'accès ou protection technique.
 
-L'analyse visuelle doit utiliser des échantillons d'images/vidéo horodatés et adapter la fréquence d'échantillonnage à l'activité. Ne pas supposer qu'une image isolée suffit à comprendre un événement.
+Hors périmètre : enregistrement de gameplay, génération d'images ou de vidéos par IA.
 
-## 7. Détection et sélection des clips
+## 6. Formats produits
 
-Chaque candidat doit avoir :
-- timestamp de début et de fin ;
-- durée ;
-- résumé factuel ;
-- raison de sélection ;
-- transcription associée ;
-- note globale de potentiel viral ;
-- notes par critère ;
-- niveau de confiance/incertitude ;
-- éventuels avertissements.
+[Décidé] Trois formats :
 
-Critères configurables proposés :
-- force de l'accroche ;
-- divertissement / intensité ;
-- compréhension autonome ;
-- progression narrative ;
-- potentiel de rétention ;
-- originalité / valeur ajoutée éditoriale ;
-- qualité audio-visuelle.
+1. **Clip court avec accroche** : une ligne de texte, un moment fort, une chute.
+2. **Extrait de vidéo longue** : détection des meilleurs moments [Existant].
+3. **Montage de plusieurs rushes** : plusieurs clips assemblés en une histoire cohérente.
 
-Le score doit être explicable. Il ne doit pas être présenté comme une prédiction certaine des vues.
+Le diaporama d'images est hors périmètre : la campagne Pacewell fournit des diaporamas déjà prêts.
 
-Comportement :
-- générer tous les candidats dépassant le seuil choisi ;
-- seuil configurable globalement et par profil ;
-- éviter les doublons et les chevauchements excessifs ;
-- privilégier des extraits ayant un début, un développement et une fin compréhensibles ;
-- respecter strictement 61 à 180 secondes ;
-- laisser l'utilisateur modifier les seuils et paramètres.
+### Durée
 
-## 8. Style de montage gaming
+- **L'IA choisit la durée** selon le contenu et le format, dans des limites réglables. [Décidé]
+- Limites par défaut : **7 à 60 s**, modifiables par profil et par campagne. [Proposé]
+- La règle « 61 à 90 s » de la V1 est abandonnée comme contrainte générale. Elle peut rester un
+  réglage de profil.
+- Ne jamais rallonger artificiellement une vidéo.
 
-Style initial : montage gaming dynamique, adapté à TikTok et YouTube Shorts.
+### Fichier
 
-- Gameplay en premier plan.
-- Fond agrandi et flouté derrière le gameplay lorsque nécessaire.
-- Sous-titres animés, synchronisés, mot par mot ou par groupes de mots selon lisibilité.
-- Mots importants mis en couleur.
-- Zooms automatiques sur les moments pertinents.
-- Transitions et effets ponctuels, sans surcharge systématique.
-- Accroche au début.
-- Appel à l'action en conclusion.
-- Profils de montage enregistrables et sélectionnables.
+- 1080 × 1920, 9:16, MP4, H.264, yuv420p, AAC, volume cible de -14 LUFS [Existant].
+- **Une seule vidéo pour les trois plateformes**, textes et logos placés dans une zone visible
+  partout. Seuls les textes de publication changent. [Décidé]
 
-### Facecam
-- Détecter si possible les zones facecam/webcam.
-- Le choix initial demandé est de recadrer pour exclure complètement le facecam.
-- Ne pas remplacer automatiquement par un floutage.
-- Si le recadrage enlève trop de gameplay, masque un élément important ou ne peut pas exclure proprement le visage, signaler le problème dans le rapport qualité. Ne pas prétendre avoir supprimé le facecam si ce n'est pas vérifié.
-- Ne pas utiliser de reconnaissance d'identité : seule la détection de région/personne est pertinente.
+## 7. Qualité professionnelle
 
-## 9. Audio et narration
+L'utilisateur juge insuffisants **les quatre aspects** ci-dessous. [Décidé] Chacun doit être amélioré,
+puis comparé avant/après sur les mêmes rushes.
 
-### Audio source
-- Préserver les bruitages du jeu.
-- Conserver les voix originales utiles, sauf paramètre contraire.
-- Détecter et atténuer/supprimer les musiques originales susceptibles de poser des problèmes de droits, dans la limite des capacités techniques.
-- Une séparation audio parfaite ne doit jamais être promise : si musique et bruitages sont mélangés, le résultat peut être imparfait.
-- Permettre de régler les niveaux et de préécouter le mixage.
+### 7.1 Textes et sous-titres
+- Hiérarchie nette : une seule information principale à la fois.
+- Polices de qualité, à licence compatible, livrées avec l'application.
+- Émojis en couleur (ils s'affichent aujourd'hui en jaune monochrome).
+- Texte jamais coupé, jamais superposé à un autre et toujours dans la zone sûre.
+- Lisible sur un téléphone, sur fond clair comme foncé.
+- Animations courtes et cohérentes, sans gêner la lecture.
 
-### Musique ajoutée
-- Ajouter une musique adaptée à l'ambiance uniquement depuis une source autorisée pour l'usage envisagé.
-- Stocker la provenance/licence ou les informations d'autorisation disponibles.
-- Ne pas utiliser automatiquement une musique commerciale ou simplement populaire.
+### 7.2 Cadrage et image
+- Suivre le sujet important (personnage, objet, action), pas seulement un visage.
+- Garder visibles les éléments de jeu utiles à la compréhension.
+- Éviter agrandissement excessif, flou inutile, bandes vides et mouvements saccadés.
+- Ne pas recadrer inutilement un rush déjà vertical.
 
-### Narration
-- L'IA décide si une narration apporte une valeur réelle.
-- Narration originale, factuelle, contextualisante et concise.
-- Ne pas inventer d'événements, de dialogues ou d'intentions du créateur.
-- Plusieurs voix sélectionnables.
-- Langue de sortie sélectionnable indépendamment de la langue source.
-- La narration doit être mixée avec ducking : réduction du volume du gameplay pendant la voix.
-- Prévoir un réglage permettant de désactiver narration, musique ou effets.
+### 7.3 Rythme et montage
+- Accroche visible dans les **1 à 2 premières secondes**.
+- Couper les temps morts ; placer les coupes sur l'action, la parole ou un son.
+- Effets motivés par l'action, jamais systématiques.
+- La chute répond à l'accroche ; fin nette, qui peut inviter à revoir la vidéo.
 
-## 10. Sous-titres et langues
+### 7.4 Son
+- Volumes équilibrés, voix toujours compréhensible, aucune saturation ni coupure audible.
+- Bruitages discrets, synchronisés et sous licence claire.
+- Par défaut, musique conseillée et ajoutée au moment de publier [Existant].
 
-- Transcription source fidèle mot pour mot, avec timestamps.
-- Correction technique de ponctuation/capitalisation possible sans réécrire le contenu.
-- Traduction séparée si la langue de sortie diffère.
-- Choix de la langue de sortie.
-- Sous-titres animés avec mise en évidence de mots importants.
-- Les sous-titres traduits doivent être identifiés comme traduction et ne pas être présentés comme transcription verbatim de la langue source.
+### 7.5 Éléments par défaut
 
-## 11. Accroches et appels à l'action
+| Élément | Par défaut |
+|---|---|
+| Sous-titres animés | Oui, si la vidéo contient de la parole [Décidé] |
+| Titre à l'écran et barre de progression | Oui [Décidé] |
+| Facecam panda et étiquettes de réaction | **Non**, activable par profil [Décidé] |
+| Voix de synthèse | **Non**, activable par profil [Décidé] |
 
-- Mélange de phrases marquantes réellement prononcées et d'accroches originales générées.
-- L'accroche générée ne doit pas tromper ni promettre un événement absent.
-- Appel à l'action configurable, par exemple question à la communauté ou invitation à suivre le compte.
-- Possibilité de désactiver ou personnaliser les CTA par profil.
+Un brief prime sur ces choix : il peut demander une simple ligne de texte ou un écran de fin.
 
-## 12. Profils de montage
+## 8. Vitesse de création
 
-V1 doit permettre de créer, modifier, dupliquer, sélectionner et supprimer des profils.
+Réduire **le temps de calcul et le temps passé par l'utilisateur**. [Décidé]
 
-Exemples initiaux :
-- GTA 6 — Viral.
-- GTA 6 — Humour.
-- GTA 6 — Action.
-- Gaming — Immersion.
-- Gaming — Histoire.
+Mesures de référence relevées dans la base le 28/12/2026 (durées moyennes, extraits de 75 s environ) :
 
-Paramètres possibles :
-- seuil de score ;
-- critères de scoring et pondérations ;
-- langue de sortie ;
-- voix et vitesse de narration ;
-- présence de narration ;
-- style, police, taille et couleurs des sous-titres ;
-- intensité des zooms et effets ;
-- musique et niveau sonore ;
-- CTA ;
-- paramètres de rendu.
+| Traitement | Moyenne | Poste principal |
+|---|---|---|
+| Import YouTube | 190 s | Téléchargement 95 s, transcription 80 s |
+| Analyse | 158 s | Évaluation par l'IA 98 s, copie légère 50 s |
+| Montage d'un short | 147 s | Encodage 95 s, audio 29 s, plan éditorial 11 s |
 
-## 13. Contrôle des risques et validation humaine
+Objectifs [Proposé] :
+- **Calcul** : montage d'une vidéo de 30 s en 45 s ou moins ; analyse au moins deux fois plus rapide.
+- **Aperçu** : aperçu basse définition en 15 s ou moins avant le rendu final.
+- **Utilisateur** : 1 validation et moins de 5 minutes d'attention par vidéo.
 
-Pour chaque clip, afficher un rapport informatif :
-- source et créateur si les informations sont disponibles ;
-- droits/autorisation : confirmé par l'utilisateur, inconnu ou autre état documenté ;
-- musique détectée ou risque audio potentiel ;
-- niveau de transformation éditoriale estimé ;
-- risques de contenu réutilisé ;
-- avertissements et limites de l'analyse ;
-- recommandations.
+Toute accélération est mesurée et ne doit pas dégrader visiblement la qualité.
 
-Ne pas affirmer qu'un clip est juridiquement autorisé ou garanti monétisable sur la seule base d'une analyse automatique.
+## 9. Parcours utilisateur
 
-**Règle absolue : aucun verrou automatique d'export fondé sur ces risques.** Après lecture du rapport, l'utilisateur confirme explicitement ou annule l'export. La confirmation permet d'exporter même en présence d'avertissements.
+[Décidé] « Déposer puis valider » :
 
-Le logiciel doit respecter les droits d'auteur, les conditions des plateformes et les lois applicables. La possibilité technique d'importer une vidéo ne constitue pas une autorisation de la réutiliser.
+1. Déposer les rushes ou coller un lien, et choisir la campagne ou le profil.
+2. L'outil analyse et retient **la version la plus adaptée** (accroche, passages, musique).
+3. L'outil monte, corrige et contrôle.
+4. **L'utilisateur valide** l'export, ou change le texte ou la musique sans rappeler l'IA.
+5. L'outil fournit la vidéo et les textes, **rangés par plateforme** : TikTok, YouTube Shorts,
+   Instagram.
+6. L'utilisateur publie, soumet le lien à la marque et saisit plus tard ses résultats.
 
-## 14. Bibliothèque et stockage
+**Une seule version par short** : les 3 versions au choix, d'abord envisagées, sont abandonnées pour ne
+pas consommer de crédits inutilement (décision du 28/12/2026).
 
-V1 doit fournir une bibliothèque locale avec :
-- projets et sources ;
-- métadonnées et URL ;
-- état des tâches ;
-- transcription ;
-- candidats et scores ;
-- profils utilisés ;
-- rapports de risques ;
-- fichiers exportés ;
-- historique des traitements et coûts API.
+## 10. Campagnes et briefs
 
-Prévoir :
-- gestion de l'espace disque ;
-- rétention configurable des sources et fichiers temporaires ;
-- suppression de projet avec confirmation ;
-- absence d'envoi cloud des fichiers sans consentement explicite ;
-- sauvegarde/export de la base et des paramètres.
+### Création
+- Déposer le PDF du brief ; **l'IA en extrait les règles, l'utilisateur corrige et valide**. [Décidé]
+- Chaque règle garde la citation et la page d'origine.
+- Une information absente reste vide et signalée, jamais inventée.
+- Le contenu d'un PDF est une donnée, jamais une instruction donnée à l'application.
+- Aucune campagne n'est utilisable avant validation de ses règles.
 
-## 15. File d'attente et robustesse
+### Contenu d'une fiche
+- Marque, produit, objectif, public, plateformes, langue.
+- Rémunération : CPM, plafond par vidéo, budget, seuil de vues, délai de soumission.
+- Règles obligatoires, recommandations et motifs de refus, distingués.
+- CTA et emplacements exigés, formulation du nom, mentions par plateforme, hashtags et leur ordre.
+- Éléments fournis : logo, écran de fin, QR code, liens.
+- Exigences de compte, d'audience, d'engagement et de durée de mise en ligne.
+- **Liens confidentiels**, qui ne doivent jamais apparaître dans un texte publié.
 
-- Une file d'attente multi-liens.
-- Traitement séquentiel par défaut pour respecter les limites CPU/RAM/VRAM.
-- Concurrence configurable ultérieurement.
-- Étapes persistées en base.
-- Reprise après crash sans refaire les étapes réussies.
-- Gestion des erreurs réseau, API, disque et GPU.
-- Journalisation structurée.
-- Annulation sûre entre les étapes.
-- Protection contre les doublons de tâches.
+### Conformité
+Liste de contrôle par vidéo, avec quatre états : **respecté**, **corrigé automatiquement**, **à faire
+par l'utilisateur**, **non respecté**. Une règle que le logiciel ne peut pas vérifier (audience
+américaine, engagement) est affichée comme telle, jamais cochée par défaut.
 
-## 16. Interface V1
+### Langue
+- **Selon la campagne**, anglais par défaut. [Décidé]
+- La double version anglais/français automatique de la V1 est supprimée.
 
-Application web locale :
-- tableau de bord ;
-- formulaire d'importation multi-liens ;
-- file d'attente et progression ;
-- détail d'un projet ;
-- liste des clips candidats et scores ;
-- réglages globaux ;
-- gestion des profils ;
-- bibliothèque ;
-- rapport de risques ;
-- confirmation d'export ;
-- historique des coûts API.
+## 11. Enseignements des briefs fournis
 
-L'éditeur de timeline et les corrections manuelles avancées sont reportés en V2. La V1 doit toutefois permettre de prévisualiser les clips et de valider leur export.
+Les PDF sont dans `references_files/`. Ils contiennent des liens réservés aux participants : **ne pas
+les versionner ni recopier ces liens**.
 
-## 17. V2 — Hors périmètre V1
+| Campagne | Exigences marquantes pour l'outil |
+|---|---|
+| **Dragon Egg Escape** (Roblox) | Une ligne de texte à l'écran ; CTA pour jouer ; « Game name: Dragon Egg Escape » dans la légende ; jeu présenté comme disponible ; aucune probabilité ni récompense inventée ; compte Roblox ; engagement ≥ 1 % ; soumission sous 30 min |
+| **e.l.f. UP!** (Roblox) | Anglais ; ton adapté à la marque, sans grossièreté ; nom exact « e.l.f. UP! » ; CTA dans la description **et** en commentaire ; `#ad` en dernier hashtag ; compte dédié ; pas de vidéos d'autres créateurs ; engagement ≥ 1 % |
+| **Viral Trends** | Logo visible du début à la fin ; écran QR final lisible ≥ 3 s ; mention de la marque en première ligne, différente par plateforme ; lien complet dans la description YouTube ; accroche en 1 à 2 s ; ≥ 40 % d'audience américaine ; engagement ≥ 0,8 % ; en ligne ≥ 30 jours |
+| **Pacewell** | Diaporamas fournis prêts à publier : pas de montage nécessaire. Hors périmètre |
 
-- éditeur vidéo intégré avec timeline ;
-- édition manuelle avancée ;
-- publication directe ;
-- gestion multi-comptes sociaux ;
-- planification des publications ;
-- récupération des statistiques de performance.
+Points à signaler à l'utilisateur, sans les automatiser :
+- Viral Trends demande une question posée depuis un second compte (voir principe 5).
+- Pacewell demande une date de naissance imposée à la création du compte : ne pas fournir de fausse
+  information.
 
-## 18. Critères d'acceptation V1
+## 12. Optimisation pour les plateformes
 
-La V1 est acceptable lorsque :
-1. Plusieurs liens peuvent être ajoutés à la file.
-2. Une vidéo accessible et autorisée peut être téléchargée/prétraitée.
-3. Les tâches survivent à un redémarrage.
-4. La transcription et ses timestamps sont conservés.
-5. L'analyse détecte des candidats avec explications.
-6. Chaque candidat reçoit un score et ses critères.
-7. Le seuil est configurable.
-8. Les clips générés respectent 61 à 180 secondes.
-9. Les exports sont en 9:16, 1080 × 1920 cible, MP4 H.264/AAC.
-10. Le fond flouté et le recadrage facecam fonctionnent ou signalent leurs limites.
-11. Les sous-titres sont synchronisés.
-12. La narration, si utilisée, est mixée avec ducking.
-13. Le rapport de risques est consultable.
-14. L'utilisateur peut confirmer un export malgré les avertissements.
-15. Les coûts API sont suivis et les API peuvent être désactivées.
-16. Les fichiers et paramètres sont conservés dans la bibliothèque.
-17. Un contrôle qualité vérifie les fichiers réellement produits.
+[Décidé] Bonnes pratiques, puis apprentissage sur les résultats réels.
 
-## 19. Questions techniques ouvertes
+- Chaque règle d'optimisation indique sa source et sa date ; une supposition est présentée comme telle.
+- Critères : accroche, compréhension sans le son, rythme, chute, envie de revoir, partager ou commenter.
+- L'utilisateur saisit pour chaque publication : vues, rétention, engagement, part d'audience, statut
+  de la soumission et gain.
+- L'outil compare accroches, durées et formats. Il n'en tire pas de conclusion sur trop peu de vidéos
+  et affiche toujours la taille de l'échantillon.
 
-Claude doit documenter et tester, sans inventer de certitude :
-- la VRAM réelle du GPU ;
-- les modèles locaux adaptés à 16 Go RAM et à la VRAM disponible ;
-- la qualité de détection des événements gaming ;
-- la faisabilité du facecam par recadrage selon les layouts ;
-- les performances de séparation audio ;
-- les coûts API réels par heure de vidéo ;
-- les licences des modèles, dépendances, voix, musiques et effets sonores.
+## 13. Publication et comptes
+
+- **L'outil prépare, l'utilisateur publie.** [Décidé]
+- Par plateforme : légende ou titre et description, mentions, hashtags, commentaire à épingler, rappel
+  de la mention publicitaire, boutons « Copier ».
+- **Fiches de comptes simples** : nom, plateforme, thème, langue. **Aucun mot de passe.** [Décidé]
+- Avertir si le compte choisi ne correspond pas à la campagne.
+
+Hors périmètre : publication automatique, création de comptes, « warm-up » automatisé, commentaires
+automatiques.
+
+## 14. Analyse et sélection
+
+- Combiner transcription, son, changements de scène et images horodatées [Existant].
+- **Fonctionner aussi sans parole** : beaucoup de rushes de jeu sont muets ou sans commentaire.
+- Tenir compte de l'objectif et des règles de la campagne.
+- Notes expliquées et incertitude affichée ; ce sont des estimations.
+- Ne pas envoyer une vidéo entière à une API ; mettre en cache les résultats.
+
+## 15. Droits et risques
+
+- Rapport informatif : source, droits déclarés, musique, transformation, crédits [Existant].
+- Jamais de garantie juridique ni de blocage fondé sur ce rapport.
+- Musique et bruitages : licence connue uniquement.
+- Aucune reconnaissance d'identité.
+
+## 16. Bibliothèque, file et stockage
+
+[Existant], à conserver : projets, transcriptions, analyses, rendus, exports, coûts, file persistante
+avec pause et reprise, nettoyage avec aperçu, sauvegardes, plafond de dépense.
+
+Les projets, exports et profils GTA 6 existants sont **conservés**. [Décidé] Toute migration est
+précédée d'une sauvegarde.
+
+## 17. Feuille de route
+
+| Phase | Contenu | Terminée quand |
+|---|---|---|
+| **13 — Rendu et vitesse** (rendu validé le 28/12/2026) | Import de fichiers locaux, durée libre, nouveaux réglages par défaut, refonte des textes, du cadrage, du rythme et du son, accélération, aperçu rapide | L'utilisateur juge professionnels des rendus réels de Dragon Egg Escape et les temps sont mesurés avant/après |
+| **14 — Multi-rushes** | Montage de plusieurs rushes en un seul short, en une version | Un lot de rushes donne un short cohérent |
+| **15 — Campagnes** | Lecture du PDF, fiche validée, logo, écran de fin, liste de contrôle | Les 3 briefs vidéo sont correctement extraits et contrôlés |
+| **16 — Publication et comptes** | Textes par plateforme, fiches de comptes, rappels | Un paquet conforme est prêt pour les 3 plateformes |
+| **17 — Résultats** | Saisie des performances et comparaison | Les recommandations s'appuient sur les résultats de l'utilisateur |
+
+L'ordre des phases 14 à 17 est [Proposé]. Chaque phase est validée par l'utilisateur avant la suivante.
+
+## 18. Critères d'acceptation de la V2
+
+1. Plusieurs fichiers locaux peuvent être importés sans passer par YouTube.
+2. Un rush sans parole ou sans son peut être analysé et monté.
+3. La durée respecte les limites du profil ou de la campagne, sans minimum général de 61 s.
+4. L'accroche est visible dans les 2 premières secondes.
+5. Aucun texte ne sort de la zone sûre ni n'en recouvre un autre.
+6. Les émojis s'affichent en couleur.
+7. Panda, réactions et voix de synthèse sont absents par défaut.
+8. L'outil produit directement une seule version, sans appels d'IA pour des variantes.
+9. Un brief PDF produit une fiche modifiable, avec citations, validée avant usage.
+10. Logo permanent et écran de fin sont incrustés quand le brief l'exige.
+11. La liste de contrôle distingue corrigé, à faire, non vérifiable et non respecté.
+12. L'export reste possible malgré un avertissement de contenu.
+13. Les textes des trois plateformes respectent leurs mentions et hashtags propres.
+14. Un lien confidentiel n'apparaît jamais dans un texte publié.
+15. Les temps de calcul sont mesurés et comparés à la référence de la section 8.
+16. Les projets et exports existants restent accessibles.
+17. L'utilisateur juge le rendu professionnel sur des vidéos réelles.
+
+## 19. Points à confirmer
+
+- Les objectifs chiffrés de vitesse (section 8) et les limites de 7 à 60 s (section 6).
+- Des vidéos que l'utilisateur considère comme professionnelles, pour servir de référence visuelle.
+- Les dimensions exactes de la zone sûre commune aux trois plateformes, à vérifier sur de vraies
+  publications.
+- L'ordre des phases 14 à 17.

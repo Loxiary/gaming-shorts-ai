@@ -11,6 +11,7 @@ import { ImportPage } from "../features/import/ImportPage";
 import { ProjectDetailPage } from "../features/projects/ProjectDetailPage";
 import { ProjectsPage } from "../features/projects/ProjectsPage";
 import { QueuePage } from "../features/queue/QueuePage";
+import { RushesPage } from "../features/rushes/RushesPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 
 function NotFound() {
@@ -28,6 +29,7 @@ export function AppRoutes() {
       <Route element={<Layout />}>
         <Route index element={<DashboardPage />} />
         <Route path="importer" element={<ImportPage />} />
+        <Route path="rushes" element={<RushesPage />} />
         <Route path="projets" element={<ProjectsPage />} />
         <Route path="projets/:id" element={<ProjectDetailPage />} />
         <Route path="file" element={<QueuePage />} />

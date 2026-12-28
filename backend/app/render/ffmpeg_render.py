@@ -457,7 +457,14 @@ def decode_errors(path: Path) -> str:
     return (proc.stderr or "").strip() if proc.returncode == 0 else (proc.stderr or "échec").strip()
 
 
-def quality_check(path: Path, expected_duration: float) -> dict[str, Any]:
+def quality_check(
+    path: Path,
+    expected_duration: float,
+    *,
+    min_seconds: float = MIN_CLIP_SECONDS,
+    max_seconds: float = MAX_CLIP_SECONDS,
+    duration_level: str = "critical",
+) -> dict[str, Any]:
     """Contrôles du FICHIER PRODUIT. ``critical`` : bloque l'export ; ``warning`` : informe."""
     checks: list[dict[str, Any]] = []
 
@@ -489,9 +496,10 @@ def quality_check(path: Path, expected_duration: float) -> dict[str, Any]:
     d = probe.duration_seconds
     add(
         "duration",
-        f"Durée entre {MIN_CLIP_SECONDS:.0f} et {MAX_CLIP_SECONDS:.0f} s",
-        MIN_CLIP_SECONDS - 0.05 <= d <= MAX_CLIP_SECONDS + 0.05,
+        f"Durée entre {min_seconds:.0f} et {max_seconds:.0f} s",
+        min_seconds - 0.05 <= d <= max_seconds + 0.05,
         f"{d:.2f} s",
+        level=duration_level,
     )
     add(
         "duration_match",

@@ -63,7 +63,26 @@ RENDER_STEPS = (
     StepDefinition("preparing_publication", "Textes de publication (TikTok, YouTube) et musique"),
 )
 
+HOOK_STEPS = (
+    StepDefinition("importing_rush", "Import du rush"),
+    StepDefinition("planning_hook", "Accroche et choix des passages"),
+    StepDefinition("rendering", "Rendu vertical 1080×1920"),
+    StepDefinition("quality_check", "Contrôle qualité du fichier"),
+    StepDefinition("building_risk_report", "Rapport de risques"),
+    StepDefinition("preparing_publication", "Textes de publication"),
+)
+
 JOB_KINDS: dict[str, JobKind] = {
+    "hook_short": JobKind(
+        kind="hook_short",
+        label="Short « accroche simple »",
+        description=(
+            "Importe un rush local, écrit l'accroche, garde les meilleurs passages, rend le "
+            "short et contrôle le fichier. L'export reste soumis à votre confirmation."
+        ),
+        is_demo=False,
+        steps=HOOK_STEPS,
+    ),
     "render_clip": JobKind(
         kind="render_clip",
         label="Montage du short",

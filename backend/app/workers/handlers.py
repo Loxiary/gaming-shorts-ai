@@ -59,7 +59,14 @@ def render_step(ctx: StepContext) -> dict[str, Any] | None:
     return RENDER_STEPS[ctx.step_name](ctx)
 
 
+def hook_step(ctx: StepContext) -> dict[str, Any] | None:
+    from app.workers.pipeline.hook import HOOK_STEPS
+
+    return HOOK_STEPS[ctx.step_name](ctx)
+
+
 HANDLERS: dict[str, StepHandler] = {
+    "hook_short": hook_step,
     "render_clip": render_step,
     "analyze_clips": analyze_step,
     "demo": demo_step,

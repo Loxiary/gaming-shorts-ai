@@ -45,12 +45,22 @@ describe("Publication et musique conseillée", () => {
     const banner = within(card).getByRole("note", { name: "Musique à ajouter à l'upload" });
     expect(banner).toHaveTextContent("Rechercher : « dark trap », « tense »");
     await user.click(within(card).getByRole("tab", { name: "Publication" }));
-    expect(within(card).getByLabelText("YouTube Shorts — titre")).toHaveValue(
-      "Le vol qui tourne mal",
-    );
-    expect(within(card).getByLabelText("TikTok — légende")).toHaveValue(
-      "Ça part en vrille 😳 T'aurais fait quoi ?\n\n#gta6 #gaming",
-    );
-    expect(within(card).getAllByRole("button", { name: "Copier" })).toHaveLength(3);
+    const caption = "Ça part en vrille 😳 T'aurais fait quoi ?\n\n#gta6 #gaming";
+    const platforms = within(within(card).getByRole("tablist", { name: "Plateforme" }));
+    const tiktok = within(within(card).getByRole("tabpanel", { name: "TikTok" }));
+    expect(tiktok.getByLabelText("Légende")).toHaveValue(caption);
+    expect(tiktok.getAllByRole("button", { name: "Copier" })).toHaveLength(1);
+
+    // Une seule plateforme affichée à la fois.
+    await user.click(platforms.getByRole("tab", { name: "YouTube Shorts" }));
+    const youtube = within(within(card).getByRole("tabpanel", { name: "YouTube Shorts" }));
+    expect(youtube.getByLabelText("Titre")).toHaveValue("Le vol qui tourne mal");
+    expect(youtube.getByLabelText("Description")).toHaveValue("Contexte.\n\nSource : KVG");
+    expect(within(card).queryByLabelText("Légende")).not.toBeInTheDocument();
+
+    // Ancien short sans texte Instagram : la légende TikTok est reprise.
+    await user.click(platforms.getByRole("tab", { name: "Instagram" }));
+    const instagram = within(within(card).getByRole("tabpanel", { name: "Instagram" }));
+    expect(instagram.getByLabelText("Légende")).toHaveValue(caption);
   });
 });

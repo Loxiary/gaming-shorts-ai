@@ -1,340 +1,207 @@
 # Gaming Shorts AI — Architecture technique
 
-**Version :** 1.0 — proposition à valider par prototypes  
-**Principe :** architecture locale, modulaire, hybride et reprenable.
+**Version :** 2.0 — 28 décembre 2026
+**Principe :** faire évoluer l'application existante (version 0.12.0), sans la réécrire.
 
-## 1. Décision d'architecture
+Les solutions décrites comme « pistes » ne sont pas décidées : elles sont retenues après prototype et
+mesure. Le besoin fonctionnel est défini dans `CAHIER_DES_CHARGES.md`, qui prime.
 
-Construire une application web locale avec :
-- frontend React + TypeScript ;
-- backend Python + FastAPI ;
-- base SQLite ;
-- traitement média via FFmpeg ;
-- orchestration par étapes persistées ;
-- adaptateurs interchangeables pour modèles locaux et API.
+> **Avancement au 28/12/2026 (version 0.13.0).** Le parcours « accroche simple » (`hook_short`) est en
+> place : `services/rushes.py`, `render/hook_plan.py`, `render/hook_render.py`,
+> `workers/pipeline/hook.py`. Il couvre l'import local (section 4), une première forme du plan de
+> montage (section 5) et le rendu rapide (section 7). Les constats ci-dessous sur la V1 restent vrais
+> pour le parcours YouTube, qui n'a pas été modifié. Mesures : `docs/BENCHMARK_RENDU.md`.
 
-Ne pas surconcevoir : livrer une tranche verticale fonctionnelle avant de multiplier les composants.
-
-## 2. Schéma logique
+## 1. État actuel
 
 ```text
-Navigateur local
-      |
-React + TypeScript
-      |
-FastAPI (localhost)
-      |
-Application services / orchestration
-      |
-      +---- Queue & task state (SQLite)
-      |
-      +---- Downloader adapter (yt-dlp)
-      |
-      +---- Media preprocessing (FFmpeg / ffprobe)
-      |
-      +---- Transcription adapter (Faster-Whisper ou autre)
-      |
-      +---- Scene & visual analysis
-      |
-      +---- LLM adapter (local / API)
-      |
-      +---- Clip selection & scoring
-      |
-      +---- Narration / TTS adapter
-      |
-      +---- Audio processing
-      |
-      +---- Rendering & QC
-      |
-      +---- Local storage / library
+Navigateur ──► Frontend React/TypeScript (Vite, 127.0.0.1:5173)
+                   │  /api
+                   ▼
+              API FastAPI (127.0.0.1:8000) ──► SQLite (WAL) dans GSA_DATA_DIR
+                                                   ▲
+              Worker (processus séparé) ───────────┘  un job à la fois
 ```
 
-## 3. Stack proposée
+| Domaine | Solution en place |
+|---|---|
+| Backend | Python 3.13, FastAPI, Pydantic, SQLAlchemy, Alembic (migrations 0001 à 0014) |
+| Frontend | React, TypeScript, Vite, TanStack Query |
+| Média | FFmpeg / ffprobe, sous-titres ASS (libass) |
+| Transcription | faster-whisper large-v3-turbo, sur GPU |
+| IA | Claude Sonnet 5.5, sorties structurées, coût vérifié avant chaque appel |
+| Audio local | PANNs (musique), Demucs (séparation), Piper (voix) |
+| Image locale | YuNet (position des visages, sans identité) |
 
-Les versions doivent être choisies et verrouillées après vérification de compatibilité Windows/Python/CUDA. Ne pas fixer des versions au hasard.
+Jobs existants : `ingest_youtube`, `analyze_clips`, `render_clip`. Leurs étapes sont persistées et
+reprenables ; leur détail est dans `README.md`.
 
-### Frontend
-- React
-- TypeScript
-- Vite
-- bibliothèque de composants légère
-- client API typé
-- WebSocket ou Server-Sent Events pour progression en direct
+Machine : Ryzen 5 3600, 16 Go de RAM, RTX 3060 Ti 8 Go, dont 4 à 5 Go réellement libres quand les
+applications de bureau tournent.
 
-### Backend
-- Python
-- FastAPI
-- Pydantic pour validation des schémas
-- SQLAlchemy ou SQLModel avec SQLite
-- migrations Alembic
-- processus worker séparé du serveur web
+## 2. Ce que la nouvelle direction change
 
-### Média
-- FFmpeg et ffprobe pour extraction, rendu, encodage et contrôle
-- OpenCV pour traitement d'image si nécessaire
-- PySceneDetect pour proposer des changements de scène
-- yt-dlp pour sources accessibles et autorisées
+| Hypothèse de la V1 dans le code | Emplacement | Évolution |
+|---|---|---|
+| Durée fixe de 61 à 90 s | `models/analysis.py` (`MIN_CLIP_SECONDS`, `MAX_CLIP_SECONDS`), `analysis/candidates.py`, `render/ffmpeg_render.py`, `pipeline/render.py`, libellés | Limites lues dans le profil, puis la campagne |
+| Une source est une vidéo YouTube | `pipeline/ingest.py`, `services/imports.py`, `source_urls.py` | Ajouter un import de fichiers locaux |
+| Un rendu vient d'un seul extrait d'une seule source | `models/render.py` (`candidate_id`, `start_seconds`, `end_seconds`) | Liste de plans issus de plusieurs rushes |
+| Une vidéo contient de la parole | `candidates.py`, sous-titres | Repères visuels et sonores quand il n'y a pas de parole |
+| Double version anglais / français | `pipeline/render.py`, `services/renders.py` | Langue donnée par la campagne |
+| Panda, réactions et voix activés | profils, `render/editorial.py` | Désactivés par défaut |
+| Prompts centrés sur le gaming | `analysis/judge.py`, `render/editorial.py` | Contexte fourni par le profil et la campagne |
+| Textes pour TikTok et YouTube | `services/publication.py` | Ajouter Instagram et les règles du brief |
 
-### IA
-- Faster-Whisper ou alternative validée pour ASR local
-- modèle vision/vidéo à sélectionner après benchmark
-- LLM local quantifié via un runtime adapté ou API externe
-- adaptateur TTS local/API
-- modèle de séparation audio à sélectionner après test qualité/VRAM
-
-Les noms ci-dessus sont des candidats, pas une obligation. Chaque composant doit avoir une interface abstraite afin de pouvoir le remplacer.
-
-## 4. Contraintes matérielles
-
-Machine cible :
-- Windows 11
-- Ryzen 5 3600
-- 16 Go RAM DDR4
-- RTX 3060 Ti déclarée par l'utilisateur, VRAM à vérifier (l'utilisateur indique 6 Go ; ne pas présumer la capacité exacte)
-- SSD avec environ 500 Go libres
-
-Avant toute sélection de modèles :
-1. exécuter `nvidia-smi` ;
-2. relever modèle GPU, VRAM totale et VRAM disponible ;
-3. relever version du pilote et CUDA supportée ;
-4. mesurer RAM libre ;
-5. tester un petit modèle ASR et un petit modèle vision/LLM séparément ;
-6. documenter vitesse, mémoire maximale et qualité.
-
-Ne pas lancer plusieurs modèles lourds simultanément par défaut. Traiter les vidéos de manière séquentielle. Décharger les modèles et libérer la mémoire entre les étapes si nécessaire.
-
-## 5. Organisation du dépôt
+## 3. Architecture cible
 
 ```text
-gaming-shorts-ai/
-├── frontend/
-│   ├── src/
-│   │   ├── app/
-│   │   ├── components/
-│   │   ├── features/
-│   │   │   ├── queue/
-│   │   │   ├── projects/
-│   │   │   ├── profiles/
-│   │   │   ├── exports/
-│   │   │   └── settings/
-│   │   └── services/
-│   └── package.json
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── repositories/
-│   │   ├── services/
-│   │   ├── workers/
-│   │   ├── adapters/
-│   │   │   ├── downloader/
-│   │   │   ├── asr/
-│   │   │   ├── llm/
-│   │   │   ├── vision/
-│   │   │   ├── tts/
-│   │   │   └── audio/
-│   │   └── main.py
-│   └── tests/
-├── data/                 # local runtime data, ignored by git
-├── config/
-├── scripts/
-├── docs/
-├── .env.example
-├── .gitignore
-└── README.md
+Brief PDF ──► Extraction IA ──► Fiche campagne validée par l'utilisateur
+                                         │
+Rushes locaux / YouTube ──► Import ──► Analyse ──► meilleure version (IA)
+                                                                        │
+              Export ◄── VALIDATION ◄── Contrôle ◄── Montage ◄──────────┘
+                 │
+                 └──► Textes par plateforme ──► publication manuelle ──► résultats saisis
 ```
 
-Ne pas versionner les vidéos, exports, bases de données locales, secrets ou clés API.
+Règles de conception :
+- Conserver un seul worker et SQLite tant qu'une mesure ne justifie pas autre chose.
+- Les règles d'une campagne sont des **données validées**, jamais du code par marque.
+- Un rendu garde une copie du profil et de la campagne utilisés, pour rester reproductible.
+- Les modules proches de 700 lignes (`pipeline/render.py`, `pipeline/analyze.py`) sont découpés
+  lorsqu'ils sont modifiés en profondeur.
 
-## 6. Pipeline de traitement
+## 4. Import de fichiers locaux
 
-Chaque étape doit avoir une entrée, une sortie, un statut, des logs et une version de configuration.
+Nouveau job `ingest_local` [nom proposé], qui réutilise `probing_media`, `extracting_audio` et
+`transcribing`.
 
-Étapes proposées :
-1. `queued`
-2. `validating_source`
-3. `downloading`
-4. `probing_media`
-5. `extracting_audio`
-6. `transcribing`
-7. `detecting_scenes`
-8. `analyzing_content`
-9. `generating_candidates`
-10. `scoring_candidates`
-11. `selecting_clips`
-12. `creating_editorial_plan`
-13. `generating_narration`
-14. `processing_audio`
-15. `rendering`
-16. `quality_check`
-17. `awaiting_user_export_confirmation`
-18. `exported` ou `cancelled` / `failed`
+- Contrôler extension, contenu réel (ffprobe), taille et espace disque.
+- Nom de fichier interne généré ; aucun chemin fourni par l'utilisateur utilisé tel quel.
+- Écriture en flux vers un fichier temporaire, puis renommage.
+- Empreinte du fichier pour détecter les doublons.
+- Absence de piste audio ou de parole : cas normal, pas une erreur.
+- Traiter la rotation, les cadences variables et les formats verticaux ou carrés.
 
-Le pipeline doit être idempotent autant que possible. Une reprise ne doit pas refaire les étapes valides si leurs entrées et versions n'ont pas changé.
+## 5. Plan de montage
 
-## 7. Modèle de données initial
+Introduire un plan de montage structuré et versionné, indépendant du moteur de rendu :
 
-Tables proposées :
-- `projects`
-- `source_media`
-- `jobs`
-- `job_steps`
-- `transcripts`
-- `transcript_segments`
-- `scene_segments`
-- `clip_candidates`
-- `clip_scores`
-- `editorial_plans`
-- `voice_profiles`
-- `editing_profiles`
-- `exports`
-- `risk_reports`
-- `api_usage`
-- `app_settings`
+- `clips` : source, début, fin, vitesse, cadrage ;
+- `texts` : rôle (accroche, sous-titre, CTA), contenu, moment, zone ;
+- `overlays` : logo, écran de fin, barre de progression ;
+- `audio` : sons conservés, bruitages, volumes, fondus ;
+- `effects` : type, moment, raison ;
+- format, langue, durée et version du schéma.
 
-Utiliser des identifiants stables, dates UTC ISO, chemins relatifs dans la racine de données, et contraintes d'intégrité.
+Le LLM propose ce plan ; le code le valide et corrige durées, chevauchements et zones. Il ne fournit
+jamais de commande. Les sorties structurées de l'API refusent un schéma trop complexe : garder le
+schéma envoyé à l'IA simple, sans champ optionnel ni union (contrainte déjà rencontrée en V1).
 
-## 8. Contrats internes
+## 6. Qualité du rendu : pistes à comparer
 
-Définir des schémas Pydantic versionnés pour :
-- transcription et segments ;
-- scène ;
-- candidat de clip ;
-- score détaillé ;
-- plan éditorial ;
-- narration ;
-- paramètres de rendu ;
-- rapport de risques ;
-- résultat QC.
+| Sujet | Limite actuelle | Pistes |
+|---|---|---|
+| Émojis et animations | libass affiche les émojis en monochrome | Images d'émojis incrustées par FFmpeg ; textes prérendus en images transparentes ; moteur de rendu web |
+| Polices | Polices de Windows | Polices à licence libre embarquées |
+| Cadrage | Suivi du visage uniquement (YuNet) | Zone d'intérêt donnée par l'IA sur les images clés ; mouvement ; suivi d'objet léger |
+| Rythme | Coupes calées sur les phrases | Coupes sur l'action, les pics sonores et les changements de scène ; retrait des temps morts |
+| Son | Effets synthétisés, mixage par règles | Banque de bruitages sous licence ; contrôle du niveau par passage |
 
-Les réponses LLM doivent être structurées et validées. Si la sortie est invalide, prévoir une stratégie de réparation/retry limitée, puis une erreur explicite.
+Pour chaque sujet : prototype court, mêmes rushes, comparaison avant/après montrée à l'utilisateur.
+Un moteur de rendu web n'est adopté que si le gain visuel justifie sa dépendance, sa licence et son
+temps de calcul.
 
-Le LLM ne doit jamais fournir directement des commandes shell arbitraires à exécuter. Les paramètres doivent être validés et transmis à des fonctions contrôlées.
+### Zone sûre
+Une constante unique décrit la zone visible commune à TikTok, Shorts et Reels. Tous les textes, logos
+et QR codes passent par elle. Ses valeurs sont vérifiées sur de vraies publications, puis datées.
 
-## 9. Analyse multimodale et coût
+## 7. Vitesse
 
-Ne pas transmettre une vidéo entière à une API par défaut.
+Référence : moyennes en base au 28/12/2026 (83 montages, 15 analyses, 8 imports).
 
-Approche :
-1. extraire localement audio, transcription, scènes et images représentatives ;
-2. repérer les fenêtres candidates ;
-3. envoyer seulement les fenêtres utiles et les informations horodatées ;
-4. réduire la taille/fréquence des images selon le modèle ;
-5. mettre en cache les analyses avec identifiants de modèle et empreinte des entrées ;
-6. compter tokens, requêtes, durée et coût estimé/réel ;
-7. demander confirmation ou respecter un plafond avant dépense.
+| Étape | Moyenne | Piste, par ordre de priorité |
+|---|---|---|
+| `rendering` | 95 s (65 % du montage) | Tous les profils utilisent `libx264`. Comparer avec `h264_nvenc`, déjà pris en charge ; mesurer le coût des filtres (flou, zoom, textes) |
+| `scoring_candidates` | 98 s (62 % de l'analyse) | Extraits évalués **un par un** : appels parallèles limités, présélection locale |
+| `preparing_proxy` | 50 s, jusqu'à 247 s | Éviter la copie pour un rush court ; décodage matériel |
+| `preparing_audio` | 29 s, jusqu'à 94 s | Demucs tourne sur le processeur, seulement si une musique est détectée : essayer le GPU ; ignorer l'étape pour un rush dont le son est fourni par la marque |
+| `transcribing` | 80 s | Ignorer la transcription d'un rush sans parole |
+| `creating_editorial_plan` | 11 s | Garder un seul plan par short |
 
-Prévoir un mode 100 % local lorsque possible et un mode API désactivable.
+Le gain de NVENC n'est pas acquis : si les filtres, exécutés sur le processeur, dominent, changer
+d'encodeur aura peu d'effet. **Mesurer avant de modifier.**
 
-## 10. File d'attente
+Avec des appels parallèles, le plafond de dépense doit rester garanti : réserver le coût estimé de
+chaque appel avant de l'envoyer.
 
-Pour la V1, une file persistante SQLite et un worker unique peuvent suffire. Ne pas introduire Redis/Celery sans besoin mesuré.
+### Mesure
+- Conserver un jeu de rushes de référence local, non versionné.
+- Script de mesure reproductible : temps par étape, taille, qualité, RAM et VRAM.
+- Enregistrer les résultats dans `docs/BENCHMARK_RENDU.md`.
 
-- Un seul traitement lourd à la fois par défaut.
-- Statut et progression persistés.
-- Verrouillage pour éviter deux workers sur la même tâche.
-- Reprise après redémarrage.
-- Annulation à des points sûrs.
-- Gestion des timeouts et retries limités.
-- État d'erreur compréhensible par l'utilisateur.
+### Aperçu
+Rendu basse définition depuis le même plan de montage, pour choisir une version avant le rendu final.
 
-## 11. API locale
+## 8. Campagnes
 
-Exemples de routes à définir :
-- `POST /api/projects` : créer projet/importer source
-- `GET /api/projects`
-- `GET /api/projects/{id}`
-- `POST /api/jobs`
-- `GET /api/jobs`
-- `POST /api/jobs/{id}/cancel`
-- `POST /api/jobs/{id}/retry`
-- `GET /api/jobs/{id}/events`
-- `GET /api/profiles`
-- `POST /api/profiles`
-- `PUT /api/profiles/{id}`
-- `GET /api/clips/{id}`
-- `GET /api/clips/{id}/risk-report`
-- `POST /api/clips/{id}/confirm-export`
-- `GET /api/exports`
+Entités envisagées, créées seulement à la phase qui en a besoin :
 
-Les routes définitives doivent suivre les besoins UI et les schémas documentés.
+| Entité | Rôle | Phase |
+|---|---|---|
+| `render_clips` | Plans d'un montage multi-rushes | 14 |
+| `campaigns` | Fiche, langue, limites, statut de validation | 15 |
+| `campaign_rules` | Règle, type, gravité, citation, page, mode de contrôle | 15 |
+| `campaign_assets` | Logo, écran de fin, rushes | 15 |
+| `accounts` | Nom, plateforme, thème, langue ; aucun secret | 16 |
+| `publications` | Lien, date, statut, gain | 17 |
+| `publication_metrics` | Relevés de vues, rétention, engagement | 17 |
 
-## 12. Sécurité locale
+### Extraction du brief
+1. Lire localement le texte et les liens du PDF.
+2. Envoyer le contenu à l'IA avec un schéma strict.
+3. Vérifier que chaque citation existe réellement dans le document.
+4. Présenter la fiche à l'utilisateur, qui corrige et valide.
 
-- Lier le serveur à `127.0.0.1` par défaut, pas à toutes les interfaces réseau.
-- Ne pas exposer l'application sur le réseau sans demande explicite.
-- Protéger les secrets dans `.env` ou stockage sécurisé approprié.
-- Ne jamais logger les clés API.
-- Valider URL, chemins, extensions et tailles.
-- Éviter les traversées de chemins.
-- Ne pas exécuter de commandes construites à partir d'entrées non fiables.
-- Vérifier les fichiers avant lecture et après rendu.
-- Respecter droits d'auteur, conditions des sites et restrictions techniques ; aucun contournement DRM ou paywall.
+Le PDF est une source non fiable : son texte ne peut déclencher ni téléchargement, ni ouverture de
+lien, ni action. Avertir que son contenu est envoyé à l'API et permettre la saisie manuelle.
 
-## 13. Stockage et rétention
+### Moteur de conformité
+Contrôles exécutés par le code quand c'est possible : présence et ordre des mentions et hashtags,
+nom exact, durée du QR code, présence du logo, langue, lien confidentiel absent. Les jugements
+subjectifs (ton, chute tenue) sont évalués par l'IA et présentés comme des estimations. Le reste est
+marqué « à faire » ou « non vérifiable ».
 
-Prévoir des dossiers configurables :
-- `data/sources`
-- `data/temp`
-- `data/projects`
-- `data/exports`
-- `data/models`
-- `data/logs`
+## 9. Sécurité et confidentialité
 
-Les fichiers volumineux doivent pouvoir être supprimés sans casser les métadonnées de bibliothèque. Afficher l'espace utilisé et les options de nettoyage. Ne supprimer aucune source/export sans règle claire et confirmation utilisateur.
+- Écoute sur `127.0.0.1` uniquement ; clé API dans `.env` uniquement ; jamais dans les journaux.
+- Aucun mot de passe de réseau social stocké.
+- Liens confidentiels marqués et filtrés de tous les textes à publier.
+- `references_files/` et les éléments fournis par les marques ne sont pas versionnés.
+- Aucune commande construite à partir d'un texte d'IA, d'un PDF ou d'un nom de fichier.
+- Aucun contournement de DRM, d'accès ou de protection.
 
-## 14. Contrôle qualité vidéo
+## 10. Contrôle qualité
 
-Après rendu, vérifier avec ffprobe et/ou analyse :
-- existence et taille du fichier ;
-- durée comprise entre 61 et 180 secondes ;
-- résolution et ratio ;
-- codec vidéo/audio ;
-- présence de pistes audio ;
-- absence de fichier tronqué ;
-- synchronisation audio/vidéo ;
-- sous-titres incrustés ou piste prévue ;
-- niveau audio et clipping ;
-- présence éventuelle de facecam si détectable.
+Existant : durée, résolution, codecs, lecture complète, synchronisation, volume, saturation.
 
-Le QC peut émettre des avertissements. Les contrôles techniques critiques doivent empêcher de marquer un fichier invalide comme prêt, mais l'utilisateur doit pouvoir examiner les diagnostics et choisir de poursuivre lorsque cela a du sens. Ne pas confondre ce contrôle technique avec le rapport juridique : ce dernier ne bloque jamais l'export.
+À ajouter : durée selon le profil ou la campagne, textes dans la zone sûre et sans chevauchement,
+accroche présente au début, logo et écran de fin, QR code réellement décodable, images noires ou
+figées involontaires.
 
-## 15. Tests et observabilité
+Seul un défaut technique critique bloque l'export.
 
-- Tests unitaires pour chaque service.
-- Tests d'intégration avec courtes vidéos de test autorisées.
-- Fixtures synthétiques pour ne pas dépendre d'un téléchargement YouTube à chaque test.
-- Tests de reprise de tâche.
-- Tests de coût/API mockés.
-- Logs structurés avec project_id/job_id/step.
-- Mesure CPU, RAM, VRAM et temps par étape.
-- Rapport de benchmark reproductible.
+## 11. Tests
 
-## 16. Déploiement local
+- Tests unitaires et d'intégration à chaque changement, avec FFmpeg réel et IA simulée.
+- Fichiers synthétiques : vertical, carré, sans audio, sans parole, très court, cadence variable.
+- Tests d'extraction de brief avec des documents fictifs, sans lien privé.
+- Tests de non-régression sur les projets et profils existants.
+- La qualité visuelle est validée par l'utilisateur sur des rendus réels, pas seulement par les tests.
 
-Prévoir scripts Windows :
-- installation des dépendances ;
-- vérification FFmpeg/ffprobe et GPU ;
-- configuration `.env` ;
-- démarrage backend + worker + frontend ;
-- arrêt propre ;
-- diagnostic.
+## 12. Migrations
 
-Le démarrage doit être documenté et simple. Éviter Docker au départ si cela complique l'accès GPU ou FFmpeg sous Windows ; décider après un prototype.
-
-## 17. Décisions à ne pas figer sans test
-
-Claude doit comparer et documenter :
-- SQLite + worker simple versus autre queue ;
-- Faster-Whisper et modèle/taille adaptés ;
-- vision locale vs API multimodale ;
-- LLM local pour scoring vs API ;
-- TTS local vs fournisseur externe ;
-- séparation audio et qualité obtenue ;
-- stratégie de facecam/cadrage ;
-- coût moyen par heure de source.
-
-Toute recommandation doit inclure : qualité, coût, latence, consommation RAM/VRAM, licence et complexité d'intégration.
+- Sauvegarder la base avant toute migration.
+- Conserver projets, profils, rendus et exports ; un ancien rendu garde ses réglages d'origine.
+- Ne pas appliquer les nouveaux réglages par défaut aux profils existants sans l'annoncer.
+- Avancer une migration à la fois, avec test sur une copie de la base réelle.

@@ -112,6 +112,7 @@ export interface Render {
   end_seconds: number;
   duration_seconds: number;
   profile_name: string;
+  style?: string | null;
   plan: EditorialPlan | null;
   plan_engine: string | null;
   subtitles: { start: number; end: number; text: string; karaoke?: boolean }[];

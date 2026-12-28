@@ -25,6 +25,7 @@ torch==2.15.0+cpu
 demucs==4.1.0               # séparation de sources htdemucs (MIT) ; poids téléchargés à part
 piper-tts==1.8.0            # synthèse vocale locale ONNX (moteur GPL-3.0, exécuté en local, non modifié)
 opencv-python-headless==5.0.0.93  # détecteur de visages YuNet (Apache-2.0)
+pillow==13.0.0              # textes du style « accroche simple », émojis en couleur (MIT-CMU)
 # Détection de musique : CNN14 (PANNs) réimplémenté dans app/audio/panns.py avec torch seul
 # (le paquet panns-inference tirait librosa, numba et ~29 dépendances).
 # Modèles (voix, PANNs, Demucs, YuNet) : python -m app.cli.models download --all (taille et
